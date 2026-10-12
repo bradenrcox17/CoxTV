@@ -51,14 +51,18 @@ import com.coxtv.ui.components.touchClick
 import com.coxtv.ui.theme.CoxColors
 import kotlinx.coroutines.launch
 
-/** "★ Your teams" first, then each conference, then everything else. */
+/**
+ * "★ Your teams" first, then games in progress, then the soonest kickoffs. Rows arrive live
+ * first and in kickoff order (TvRepository.cfbGuide), which each section keeps.
+ */
 private fun sections(rows: List<TvRepository.CfbRow>): List<Pair<String, List<TvRepository.CfbRow>>> {
-    val grouped = rows.groupBy { if (it.mine) MINE else it.game.conference.ifBlank { OTHER } }
-    return grouped.entries.sortedWith(compareBy({ it.key != MINE }, { it.key == OTHER }, { it.key })).map { it.key to it.value }
+    val grouped = rows.groupBy { if (it.mine) MINE else if (it.game.live) LIVE else UPCOMING }
+    return listOf(MINE, LIVE, UPCOMING).mapNotNull { head -> grouped[head]?.let { head to it } }
 }
 
 private const val MINE = "★ Your teams"
-private const val OTHER = "Other games"
+private const val LIVE = "Live now"
+private const val UPCOMING = "Upcoming"
 
 fun cfbMatchup(g: DeviceLink.CfbGame): String {
     if (g.ranks.none { it != null }) return g.matchup
@@ -70,8 +74,8 @@ fun cfbMatchup(g: DeviceLink.CfbGame): String {
 }
 
 fun cfbStatus(g: DeviceLink.CfbGame): String =
-    if (g.live) listOf(g.score, g.period, g.clock).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Live now" }
-    else listOf(g.kickoff, g.network).filter { it.isNotBlank() }.joinToString(" · ")
+    if (g.live) listOf(g.score, g.period, g.clock, g.conference).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Live now" }
+    else listOf(g.kickoff, g.network, g.conference).filter { it.isNotBlank() }.joinToString(" · ")
 
 /** Team names in a matchup ("Florida at Missouri" -> Florida, Missouri) paired with their keys. */
 fun cfbTeams(g: DeviceLink.CfbGame): List<DeviceLink.Team> {

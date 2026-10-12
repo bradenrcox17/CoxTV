@@ -160,15 +160,15 @@ function cfbGames() as object
         conf = "Other games"
         if type(g.conferences) = "roArray" and g.conferences.Count() > 0 and g.conferences[0] <> invalid then conf = g.conferences[0]
         live = g.game_state = "live"
+        ' Your teams first, then games in progress, then the soonest kickoffs (each in kickoff order).
         section = "1"
-        if conf = "Other games" then section = "2"
         if isMine then section = "0"
         liveSort = "1"
         if live then liveSort = "0"
         kick = ""
         if g.kickoff_sort <> invalid then kick = g.kickoff_sort
         rows.Push({ game: g, key: key, mine: isMine, conf: conf, live: live, teamKeys: keys,
-                    sort: section + LCase(conf) + "|" + liveSort + kick })
+                    sort: section + liveSort + kick })
     end for
     rows.SortBy("sort")
     m.cfb = rows

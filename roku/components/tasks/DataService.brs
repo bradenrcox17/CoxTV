@@ -97,6 +97,8 @@ sub handleRequest(req as dynamic)
         result = { key: serverKey(req.id) }
     else if t = "sameGame" then
         result = sameGame(req.key, req.url)
+    else if t = "row" then
+        result = { key: req.key, row: channelRow(req.key) }
     else if t = "cfbTeams" then
         result = { teams: cfbTeams(req.index) }
     else if t = "teamCatalog" then
@@ -1184,6 +1186,15 @@ function search(query as dynamic) as object
     channels.SortBy("sort")
     events.Append(firstN(channels, 100))
     return events
+end function
+
+' One channel as a list row (see buildList), or invalid if the playlist doesn't have it.
+function channelRow(key as dynamic) as dynamic
+    if key = invalid or key = "" then return invalid
+    pl = m.pl
+    i = pl.keyIndex[key]
+    if i = invalid then return invalid
+    return [pl.keys[i], pl.names[i], pl.urls[i], pl.logos[i], pl.groupNames[pl.grp[i]], pl.nums[i], false, "", 0, 0]
 end function
 
 function firstN(items as object, n as integer) as object

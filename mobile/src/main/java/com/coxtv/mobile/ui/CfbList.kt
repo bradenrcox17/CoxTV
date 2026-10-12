@@ -41,7 +41,8 @@ import com.coxtv.mobile.ui.theme.CoxColors
 import kotlinx.coroutines.launch
 
 private const val MINE = "★ Your teams"
-private const val OTHER = "Other games"
+private const val LIVE = "Live now"
+private const val UPCOMING = "Upcoming"
 private val SEP = Regex("""\s+(vs\.?|at|@)\s+""", RegexOption.IGNORE_CASE)
 
 private fun matchupText(g: DeviceLink.CfbGame): String {
@@ -54,15 +55,15 @@ private fun matchupText(g: DeviceLink.CfbGame): String {
 }
 
 private fun statusText(g: DeviceLink.CfbGame): String =
-    if (g.live) listOf(g.score, g.period, g.clock).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Live now" }
-    else listOf(g.kickoff, g.network).filter { it.isNotBlank() }.joinToString(" · ")
+    if (g.live) listOf(g.score, g.period, g.clock, g.conference).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Live now" }
+    else listOf(g.kickoff, g.network, g.conference).filter { it.isNotBlank() }.joinToString(" · ")
 
 private fun teamsOf(g: DeviceLink.CfbGame): List<DeviceLink.Team> {
     val names = g.matchup.split(SEP).map { it.trim() }
     return g.teamKeys.mapIndexed { i, key -> DeviceLink.Team(key, names.getOrNull(i)?.ifBlank { null } ?: key) }
 }
 
-/** The College Football guide: your teams first, then by conference. Tap to watch; hold to star teams. */
+/** The College Football guide: your teams first, then live games, then by kickoff. Tap to watch; hold to star teams. */
 @Composable
 fun CfbList(container: AppContainer, onPlay: (channelId: String) -> Unit) {
     val repo = container.repository
@@ -79,8 +80,9 @@ fun CfbList(container: AppContainer, onPlay: (channelId: String) -> Unit) {
         g == null -> Message("Loading the College Football guide…")
         g.rows.isEmpty() -> Message("No college football games this week.")
         else -> {
-            val sections = g.rows.groupBy { if (it.mine) MINE else it.game.conference.ifBlank { OTHER } }
-                .entries.sortedWith(compareBy({ it.key != MINE }, { it.key == OTHER }, { it.key }))
+            // Your teams first, then games in progress, then the soonest kickoffs (rows arrive in that order).
+            val grouped = g.rows.groupBy { if (it.mine) MINE else if (it.game.live) LIVE else UPCOMING }
+            val sections = listOf(MINE, LIVE, UPCOMING).mapNotNull { head -> grouped[head]?.let { head to it } }
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 12.dp)) {
                 for ((head, rows) in sections) {
                     item(key = "h:$head") {

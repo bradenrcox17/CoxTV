@@ -75,6 +75,7 @@ sub init()
     m.category = "__all__"
     m.wantKey = ""
     m.sameReply = invalid
+    m.rowReply = invalid
     m.sameOk = ""         ' channel key that plays without asking (chosen on the prompt)
     m.sameOther = invalid ' the other channel's list row while the prompt is up
     m.clockTimer.control = "start"
@@ -144,7 +145,7 @@ sub setList(content as dynamic)
         showError("No channels", "This category is empty.")
         return
     end if
-    idx = 0
+    idx = -1
     for i = 0 to content.getChildCount() - 1
         if content.getChild(i).id = m.wantKey then
             idx = i
@@ -153,7 +154,28 @@ sub setList(content as dynamic)
     end for
     m.miniList.content = content
     m.miniTitle.text = categoryLabel(m.category)
+    if idx < 0 and m.wantKey <> "" then
+        ' The channel isn't in this list ("All" stops at 5,000 channels, and ESPN+ and Flo
+        ' channels come later in the playlist): fetch it and add it, rather than play the first.
+        m.loading.visible = true
+        m.rowReply = svcCall({ type: "row", key: m.wantKey }, "onWantedRow")
+        return
+    end if
+    if idx < 0 then idx = 0
     tune(idx, true)
+end sub
+
+sub onWantedRow(event as object)
+    if m.rowReply = invalid or not event.getRoSGNode().isSameNode(m.rowReply) then return
+    m.rowReply = invalid
+    data = event.getData()
+    if m.content = invalid then return
+    if type(data.row) = "roArray" then
+        appendContentRows(m.content, [data.row], 0, 1)
+        tune(m.content.getChildCount() - 1, true)
+    else
+        tune(0, true)
+    end if
 end sub
 
 ' ---------------------------------------------------------------- tuning
