@@ -1,4 +1,4 @@
-zips.csv and cities.csv: US ZIP codes with coordinates, from the zipcodes npm package (v8.0.0).
+zips/NNN.csv (by first 3 digits) and cities/X.csv (by first letter): US ZIP codes with coordinates, from the zipcodes npm package (v8.0.0).
 
 Software License Agreement (BSD License)
 

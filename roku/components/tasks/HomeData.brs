@@ -85,7 +85,7 @@ function teamIndex(slug as string) as dynamic
     stamp = "teamsAt-" + slug
     fresh = fileExists(file) and nowSecs() - Val(regRead(stamp, "0")) < 7 * 86400
     idx = invalid
-    if fresh then idx = ParseJson(ReadAsciiFile(file))
+    if fresh then idx = ParseJson(readBigText(file))
     if type(idx) <> "roAssociativeArray" then
         ' Marked first: requests answered during the download (pumpRequests) must not start the
         ' same download again; they just get no logos for this league yet.
@@ -93,7 +93,7 @@ function teamIndex(slug as string) as dynamic
         raw = "cachefs:/teams-raw-" + CreateObject("roRegex", "[^a-z0-9.]", "").ReplaceAll(slug, "_") + ".json"
         url = "https://site.api.espn.com/apis/site/v2/sports/" + slug + "/teams?limit=1000"
         if downloadToFile(url, raw) then
-            idx = buildTeamIndex(ParseJson(ReadAsciiFile(raw)), Instr(1, slug, "college") = 0)
+            idx = buildTeamIndex(ParseJson(readBigText(raw)), Instr(1, slug, "college") = 0)
             CreateObject("roFileSystem").Delete(raw)
             if idx <> invalid then
                 WriteAsciiFile(file, FormatJson(idx))
@@ -101,11 +101,19 @@ function teamIndex(slug as string) as dynamic
             end if
         end if
         ' Offline: an old index is better than none.
-        if idx = invalid and fileExists(file) then idx = ParseJson(ReadAsciiFile(file))
+        if idx = invalid and fileExists(file) then idx = ParseJson(readBigText(file))
     end if
     if type(idx) <> "roAssociativeArray" then idx = invalid
     m.teamIdx[slug] = idx ' remembered even when invalid, so a failed download isn't retried every call
     return idx
+end function
+
+' A whole file as a string through roByteArray, which copes with files of a megabyte or more
+' (ESPN's college team list) where ReadAsciiFile may not.
+function readBigText(path as string) as string
+    ba = CreateObject("roByteArray")
+    if not ba.ReadFile(path) then return ""
+    return ba.ToAsciiString()
 end function
 
 function buildTeamIndex(data as dynamic, pro as boolean) as dynamic
@@ -272,9 +280,13 @@ end function
 function zipPlace(zip as string) as dynamic
     zip = zip.Trim()
     if Len(zip) <> 5 then return invalid
-    text = ReadAsciiFile("pkg:/data/zips.csv")
+    ' Split by the first 3 digits (a few KB each): one big file is too much for ReadAsciiFile on a Roku.
+    text = ReadAsciiFile("pkg:/data/zips/" + Left(zip, 3) + ".csv")
     p = Instr(1, text, chr(10) + zip + ",")
-    if p = 0 then return invalid
+    if p = 0 then
+        print "CoxTV: ZIP "; zip; " not in the table ("; Len(text); " bytes read)"
+        return invalid
+    end if
     e = Instr(p + 1, text, chr(10))
     f = Mid(text, p + 1, e - p - 1).Split(",")
     if f.Count() < 5 then return invalid
@@ -293,7 +305,7 @@ end function
 
 ' The city in a local channel's name ("TN | Knoxville ABC 6 WATE"), nearest home when a name
 ' is shared by several places: { city, state, miles } or invalid.
-function channelCity(name as string, home as object, cities as string) as dynamic
+function channelCity(name as string, home as object, cityFiles as object) as dynamic
     noise = { usa: 1, us: 1, local: 1, hd: 1, fhd: 1, uhd: 1, sd: 1, "4k": 1, tv: 1, dt: 1, channel: 1, news: 1, the: 1, abc: 1, cbs: 1, nbc: 1, fox: 1, cw: 1, pbs: 1, ion: 1, mnt: 1, mynet: 1, my: 1, network: 1, univision: 1, telemundo: 1, east: 1, west: 1, backup: 1, raw: 1 }
     callSign = CreateObject("roRegex", "^[KW][A-Z]{2,3}(-?(TV|DT|CD|LD|HD))?$", "")
     states = "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY"
@@ -314,6 +326,10 @@ function channelCity(name as string, home as object, cities as string) as dynami
                 parts.Push(words[j])
             end for
             key = teamKey(parts.Join(" "))
+            ' Cities are split by first letter; each file is read once per pick.
+            letter = Left(key, 1)
+            if not cityFiles.DoesExist(letter) then cityFiles[letter] = ReadAsciiFile("pkg:/data/cities/" + letter + ".csv")
+            cities = cityFiles[letter]
             best = invalid
             anyBest = invalid
             hit = Instr(1, cities, chr(10) + key + ",")
@@ -347,7 +363,7 @@ function localStations() as object
     out = []
     home = zipPlace(zip)
     if home <> invalid then
-        cities = ReadAsciiFile("pkg:/data/cities.csv")
+        cityFiles = {}
         nets = localNetworks()
         for each pair in nets
             pair.Push(CreateObject("roRegex", pair[1], ""))
@@ -362,7 +378,7 @@ function localStations() as object
                     if net = "" and pair[2].IsMatch(text) then net = pair[0]
                 end for
                 if net <> "" then
-                    place = channelCity(pl.names[s], home, cities)
+                    place = channelCity(pl.names[s], home, cityFiles)
                     if place <> invalid and place.miles <= 100 then
                         cur = best[net]
                         if cur = invalid or place.miles < cur.miles then best[net] = { network: net, i: s, city: place.city + ", " + place.state, miles: place.miles }

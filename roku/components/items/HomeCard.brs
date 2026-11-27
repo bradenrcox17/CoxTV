@@ -21,7 +21,8 @@ sub layout()
 end sub
 
 sub onFocus()
-    m.ring.visible = m.top.rowListHasFocus and m.top.focusPercent > 0.5
+    ' A row you've moved away from still has a "focused" card: it only gets the ring while its row has focus.
+    m.ring.visible = m.top.rowListHasFocus and m.top.rowHasFocus and m.top.focusPercent > 0.5
 end sub
 
 sub onContent()

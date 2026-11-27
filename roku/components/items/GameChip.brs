@@ -32,7 +32,7 @@ sub render()
 end sub
 
 sub onFocus()
-    focused = m.top.rowListHasFocus and m.top.focusPercent > 0.5
+    focused = m.top.rowListHasFocus and m.top.rowHasFocus and m.top.focusPercent > 0.5
     if focused then
         m.bg.blendColor = "0xEDEDEDFF"
         m.line1.color = "0x0A0A0BFF"

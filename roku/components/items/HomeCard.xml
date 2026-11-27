@@ -13,6 +13,7 @@
     <field id="height" type="float" onChange="layout" />
     <field id="focusPercent" type="float" onChange="onFocus" />
     <field id="rowListHasFocus" type="boolean" onChange="onFocus" />
+    <field id="rowHasFocus" type="boolean" onChange="onFocus" />
   </interface>
   <script type="text/brightscript" uri="HomeCard.brs" />
   <script type="text/brightscript" uri="pkg:/components/common/Utils.brs" />
