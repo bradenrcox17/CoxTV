@@ -1,5 +1,4 @@
 sub init()
-    m.nav = m.top.findNode("nav")
     m.rows = m.top.findNode("rows")
     m.clock = m.top.findNode("clock")
     m.message = m.top.findNode("message")
@@ -11,10 +10,9 @@ sub init()
     m.mode = "home"
     m.navLabels = ["Home", "Guide", "Sports", "Channels", "Search", "Settings"]
     m.navIndex = 0
-    m.navFocused = false
     m.reply = invalid
     m.rowKinds = []
-    buildNav()
+    m.firstShow = true
 
     m.rows.observeField("rowItemSelected", "onCardSelected")
     m.refreshTimer.observeField("fire", "reload")
@@ -39,14 +37,13 @@ sub onParams()
         if p.mode = "sports" then m.mode = "sports"
     end if
     if m.mode = "sports" then m.navIndex = 2 else m.navIndex = 0
-    paintNav()
     onState()
 end sub
 
 sub onActive()
     if not m.top.active then return
     reload()
-    focusNow()
+    if m.rows.content <> invalid then m.rows.setFocus(true) else m.top.setFocus(true)
 end sub
 
 sub onClosed()
@@ -63,69 +60,19 @@ sub updateClock()
     m.clock.text = fmtClock(nowSecs())
 end sub
 
-' ---------------------------------------------------------------- top bar
+' ---------------------------------------------------------------- top bar (row 0)
 
-sub buildNav()
-    x = 0
-    for i = 0 to m.navLabels.Count() - 1
-        pill = m.nav.createChild("Poster")
-        pill.uri = "pkg:/images/pill.9.png"
-        label = m.nav.createChild("Label")
-        label.font = coxFont("semibold", 28)
-        label.text = m.navLabels[i]
-        tw = label.boundingRect().width
-        if tw < 40 then tw = Len(m.navLabels[i]) * 16
-        pill.translation = [x, 0]
-        pill.width = tw + 56
-        pill.height = 64
-        label.translation = [x + 28, 0]
-        label.height = 64
-        label.vertAlign = "center"
-        x = x + tw + 56 + 12
+' The top bar as cards; the page you're on is the white one.
+function navCards() as object
+    out = []
+    for each label in m.navLabels
+        current = (label = "Home" and m.mode = "home") or (label = "Sports" and m.mode = "sports")
+        out.Push({ kind: "nav", key: label, title: label, mine: current })
     end for
-    paintNav()
-end sub
+    return out
+end function
 
-' The page you're on is a white pill; with the top bar focused, the focused item is orange.
-sub paintNav()
-    for i = 0 to m.navLabels.Count() - 1
-        pill = m.nav.getChild(i * 2)
-        label = m.nav.getChild(i * 2 + 1)
-        current = (i = 0 and m.mode = "home") or (i = 2 and m.mode = "sports")
-        if m.navFocused and i = m.navIndex then
-            pill.blendColor = "0xFF8200FF"
-            pill.opacity = 1
-            label.color = "0x0A0A0BFF"
-        else if current then
-            pill.blendColor = "0xEDEDEDFF"
-            pill.opacity = 1
-            label.color = "0x0A0A0BFF"
-        else
-            pill.opacity = 0
-            label.color = "0xA3A3A8FF"
-        end if
-    end for
-end sub
-
-sub focusNav()
-    m.navFocused = true
-    m.top.setFocus(true)
-    paintNav()
-end sub
-
-sub focusRows()
-    if m.rows.content = invalid or m.rows.content.getChildCount() = 0 then return
-    m.navFocused = false
-    m.rows.setFocus(true)
-    paintNav()
-end sub
-
-sub focusNow()
-    if m.rows.content <> invalid and m.rows.content.getChildCount() > 0 and not m.navFocused then focusRows() else focusNav()
-end sub
-
-sub openNav(i as integer)
-    label = m.navLabels[i]
+sub openNav(label as string)
     if label = "Home" and m.mode <> "home" then
         m.top.navigate = { action: "replace", screen: "HubScreen", params: { mode: "home" } }
     else if label = "Sports" and m.mode <> "sports" then
@@ -138,33 +85,18 @@ sub openNav(i as integer)
         m.top.navigate = { action: "push", screen: "SearchScreen" }
     else if label = "Settings" then
         m.top.navigate = { action: "push", screen: "SetupScreen", params: { firstRun: false } }
-    else
-        focusRows()
     end if
 end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
     if not press then return false
-    if m.navFocused then
-        if key = "left" and m.navIndex > 0 then
-            m.navIndex = m.navIndex - 1
-            paintNav()
-        else if key = "right" and m.navIndex < m.navLabels.Count() - 1 then
-            m.navIndex = m.navIndex + 1
-            paintNav()
-        else if key = "OK" then
-            openNav(m.navIndex)
-        else if key = "down" then
-            focusRows()
-        else if key = "back" then
-            return false
+    ' Back from anywhere below goes to the top bar; Back on the top bar leaves as usual.
+    if key = "back" and m.rows.isInFocusChain() then
+        f = m.rows.rowItemFocused
+        if type(f) = "roArray" and f.Count() = 2 and f[0] > 0 then
+            m.rows.jumpToRowItem = [0, m.navIndex]
+            return true
         end if
-        return true
-    end if
-    ' The rows didn't use Up: it was on the first row, so go to the top bar.
-    if key = "up" then
-        focusNav()
-        return true
     end if
     return false
 end function
@@ -219,7 +151,7 @@ sub onData(event as object)
         if rows.Count() = 1 then
             m.hint.text = "No live games right now (or the TV guide hasn't loaded yet). Games show up here as they start."
         else
-            m.hint.text = "Up/Down: rows    OK: watch    Up on the first row: menu"
+            m.hint.text = "Up/Down: rows    OK: watch    Back: top bar"
         end if
     else
         if type(data.games) = "roArray" and data.games.Count() > 0 then rows.Push({ title: "Live sports", kind: "game", cards: data.games })
@@ -231,20 +163,23 @@ sub onData(event as object)
         end if
         if type(data.myNext) = "roArray" and data.myNext.Count() > 0 then rows.Push({ title: "Your teams " + chr(183) + " next up", kind: "upcoming", cards: data.myNext })
         if type(data.cats) = "roArray" and data.cats.Count() > 0 then rows.Push({ title: "Categories", kind: "category", cards: data.cats })
-        m.hint.text = "OK: watch    Up on the first row: menu (Guide, Sports, Channels, Search, Settings)"
+        m.hint.text = "OK: watch    Back: top bar (Guide, Sports, Channels, Search, Settings)"
     end if
     showRows(rows)
 end sub
 
 function cardSize(kind as string) as object
+    if kind = "nav" then return [200, 64]
     if kind = "game" then return [520, 300]
     if kind = "upcoming" then return [520, 260]
     if kind = "channel" then return [340, 300]
     return [380, 120] ' category, link, team
 end function
 
-sub showRows(rows as object)
+sub showRows(contentRows as object)
     keep = m.rows.rowItemFocused
+    rows = [{ title: "", kind: "nav", cards: navCards() }]
+    rows.Append(contentRows)
     root = CreateObject("roSGNode", "ContentNode")
     sizes = []
     heights = []
@@ -254,7 +189,7 @@ sub showRows(rows as object)
         row.title = r.title
         size = cardSize(r.kind)
         sizes.Push(size)
-        heights.Push(size[1] + 76)
+        if r.kind = "nav" then heights.Push(size[1] + 36) else heights.Push(size[1] + 76)
         m.rowKinds.Push(r.kind)
         for each c in r.cards
             n = row.CreateChild("ContentNode")
@@ -266,22 +201,25 @@ sub showRows(rows as object)
             end for
         end for
     end for
-    m.message.visible = rows.Count() = 0
-    if rows.Count() = 0 then showMessage("Nothing to show yet.")
+    m.message.visible = contentRows.Count() = 0
+    if contentRows.Count() = 0 then showMessage("Nothing to show yet.")
     m.hint.visible = true
     m.rows.rowItemSize = sizes
     m.rows.rowHeights = heights
     m.rows.content = root
-    ' Keep your place when the rows refresh.
-    if type(keep) = "roArray" and keep.Count() = 2 and keep[0] < rows.Count() then
+    if m.firstShow then
+        ' Open on the first row of cards (the top bar is one Up away).
+        m.firstShow = false
+        if rows.Count() > 1 then m.rows.jumpToRowItem = [1, 0] else m.rows.jumpToRowItem = [0, m.navIndex]
+    else if type(keep) = "roArray" and keep.Count() = 2 and keep[0] < rows.Count() then
+        ' Keep your place when the rows refresh.
         r = keep[0]
         c = keep[1]
         n = root.getChild(r).getChildCount()
         if c >= n then c = n - 1
         if c >= 0 then m.rows.jumpToRowItem = [r, c]
     end if
-    if m.top.active and not m.navFocused then focusRows()
-    if m.top.active and rows.Count() = 0 then focusNav()
+    if m.top.active then m.rows.setFocus(true)
 end sub
 
 sub onCardSelected()
@@ -292,7 +230,9 @@ sub onCardSelected()
     card = row.getChild(sel[1])
     if card = invalid then return
     kind = card.kind
-    if kind = "category" then
+    if kind = "nav" then
+        openNav(card.key)
+    else if kind = "category" then
         m.top.navigate = { action: "push", screen: "ChannelsScreen", params: { category: card.key } }
     else if kind = "link" then
         if card.key = "#teams" then

@@ -39,6 +39,9 @@ sub render()
     c = m.top.itemContent
     if c = invalid then return
     hideAll()
+    m.bg.blendColor = "0x141416FF"
+    m.title.color = "0xEDEDEDFF"
+    m.title.horizAlign = "left"
     kind = c.kind
     w = m.w
     h = m.h
@@ -92,6 +95,12 @@ sub render()
             setText(m.line2, c.chName, 20, h - 46, w - 40)
         end if
         m.line2.color = "0xA3A3A8FF"
+    else if kind = "nav" then
+        ' Top bar item: the page you're on is white.
+        if c.mine = true then m.bg.blendColor = "0xEDEDEDFF" else m.bg.blendColor = "0x1E1E21FF"
+        setText(m.title, c.title, 0, (h - 36) / 2, w)
+        m.title.horizAlign = "center"
+        if c.mine = true then m.title.color = "0x0A0A0BFF" else m.title.color = "0xEDEDEDFF"
     else if kind = "team" then
         teams = c.teams
         if type(teams) = "roArray" and teams.Count() > 0 then setSlot("A", teams[0], 20, (h - 84) / 2, 84)
@@ -99,7 +108,6 @@ sub render()
     else
         ' category / link: just the name
         setText(m.title, c.title, 24, (h - 36) / 2, w - 48)
-        m.title.horizAlign = "left"
     end if
 end sub
 
