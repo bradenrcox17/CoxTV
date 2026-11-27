@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Home and Sports (params.mode = "home" | "sports"): rows of cards, the first being the top bar
-  (Home, Guide, Sports, Channels, Search, Settings).
+  Home and Sports (params.mode = "home" | "sports"): rows of cards under a top bar (Home, Guide,
+  Sports, Channels, Search, Settings) that stays on screen: full size at the top, compact while
+  you scroll down. Up from the first row, or Back from anywhere, goes to it.
   Home: live games (your teams first), what's on your favorites, "Coming up" and your teams'
   next games when nothing is live, and your categories.
   Sports: shortcuts (College Football guide, favorite teams), live games by league, your teams.
@@ -10,19 +11,23 @@
   <script type="text/brightscript" uri="HubScreen.brs" />
   <script type="text/brightscript" uri="pkg:/components/common/Utils.brs" />
   <children>
-    <Poster translation="[96,46]" width="56" height="56" uri="pkg:/images/monogram.png" />
-    <LayoutGroup translation="[170,48]" layoutDirection="horiz">
-      <Label text="Cox" color="0xEDEDEDFF"><Font role="font" uri="pkg:/fonts/geist_black.ttf" size="42" /></Label>
-      <Label text="TV" color="0xFF8200FF"><Font role="font" uri="pkg:/fonts/geist_black.ttf" size="42" /></Label>
-    </LayoutGroup>
-    <Label id="clock" translation="[1500,56]" width="324" horizAlign="right" color="0xA3A3A8FF"><Font role="font" uri="pkg:/fonts/geist_mono.ttf" size="30" /></Label>
+    <!-- Rows first, so the top bar draws over anything scrolling beneath it. -->
+    <!-- Row 0 is an invisible stand-in for the top bar: Up from the first row of cards always
+         reaches it (a RowList keeps Up on its first row), and the bar above shows its focus. -->
+    <RowList id="rows" translation="[96,170]" itemComponentName="HomeCard"
+             itemSize="[1824,340]" numRows="6" rowItemSpacing="[[0,0], [24,0]]"
+             showRowLabel="[false, true]" rowLabelOffset="[[0,6]]" rowLabelColor="0xEDEDEDFF"
+             drawFocusFeedback="false" rowFocusAnimationStyle="fixedFocus" vertFocusAnimationStyle="fixedFocus" />
 
-    <!-- Row 0 is the top bar (Home, Guide, Sports, Channels, Search, Settings), so Up always
-         reaches it like any other row; Back jumps to it from anywhere. -->
-    <RowList id="rows" translation="[96,130]" itemComponentName="HomeCard"
-             itemSize="[1824,380]" numRows="3" rowItemSpacing="[[16,0], [28,0]]"
-             showRowLabel="[false, true]" rowLabelOffset="[[0,10]]" rowLabelColor="0xEDEDEDFF"
-             drawFocusFeedback="false" rowFocusAnimationStyle="floatingFocus" vertFocusAnimationStyle="fixedFocus" />
+    <!-- The top bar: full size at the top, compact while you're down in the rows. -->
+    <Rectangle id="barBg" width="1920" height="150" color="0x0A0A0BFF" />
+    <Poster id="mono" translation="[96,46]" width="56" height="56" uri="pkg:/images/monogram.png" />
+    <LayoutGroup id="word" translation="[170,48]" layoutDirection="horiz">
+      <Label id="wordCox" text="Cox" color="0xEDEDEDFF"><Font role="font" uri="pkg:/fonts/geist_black.ttf" size="42" /></Label>
+      <Label id="wordTv" text="TV" color="0xFF8200FF"><Font role="font" uri="pkg:/fonts/geist_black.ttf" size="42" /></Label>
+    </LayoutGroup>
+    <Group id="nav" translation="[430,44]" />
+    <Label id="clock" translation="[1500,56]" width="324" horizAlign="right" color="0xA3A3A8FF"><Font role="font" uri="pkg:/fonts/geist_mono.ttf" size="30" /></Label>
 
     <Label id="message" translation="[96,480]" width="1728" horizAlign="center" wrap="true" color="0xA3A3A8FF" visible="false"><Font role="font" uri="pkg:/fonts/geist_regular.ttf" size="34" /></Label>
     <Label id="hint" translation="[96,1020]" width="1728" color="0x6E6E75FF" visible="false"><Font role="font" uri="pkg:/fonts/geist_regular.ttf" size="24" /></Label>

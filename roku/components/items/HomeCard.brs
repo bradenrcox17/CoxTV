@@ -7,6 +7,7 @@ sub init()
     m.chLogo.observeField("loadStatus", "onChLogo")
     m.w = 520
     m.h = 300
+    m.isNav = false
 end sub
 
 sub layout()
@@ -14,15 +15,15 @@ sub layout()
     if m.top.height > 0 then m.h = m.top.height
     m.bg.width = m.w
     m.bg.height = m.h
-    m.ring.translation = [-6, -6]
-    m.ring.width = m.w + 12
-    m.ring.height = m.h + 12
+    m.ring.translation = [-7, -7]
+    m.ring.width = m.w + 14
+    m.ring.height = m.h + 14
     render()
 end sub
 
 sub onFocus()
     ' A row you've moved away from still has a "focused" card: it only gets the ring while its row has focus.
-    m.ring.visible = m.top.rowListHasFocus and m.top.rowHasFocus and m.top.focusPercent > 0.5
+    m.ring.visible = m.isNav <> true and m.top.rowListHasFocus and m.top.rowHasFocus and m.top.focusPercent > 0.5
 end sub
 
 sub onContent()
@@ -39,6 +40,8 @@ sub render()
     c = m.top.itemContent
     if c = invalid then return
     hideAll()
+    m.bg.visible = true
+    m.isNav = false
     m.bg.blendColor = "0x141416FF"
     m.title.color = "0xEDEDEDFF"
     m.title.horizAlign = "left"
@@ -96,11 +99,9 @@ sub render()
         end if
         m.line2.color = "0xA3A3A8FF"
     else if kind = "nav" then
-        ' Top bar item: the page you're on is white.
-        if c.mine = true then m.bg.blendColor = "0xEDEDEDFF" else m.bg.blendColor = "0x1E1E21FF"
-        setText(m.title, c.title, 0, (h - 36) / 2, w)
-        m.title.horizAlign = "center"
-        if c.mine = true then m.title.color = "0x0A0A0BFF" else m.title.color = "0xEDEDEDFF"
+        ' Stand-in for a top-bar item: the bar draws it.
+        m.bg.visible = false
+        m.isNav = true
     else if kind = "team" then
         teams = c.teams
         if type(teams) = "roArray" and teams.Count() > 0 then setSlot("A", teams[0], 20, (h - 84) / 2, 84)

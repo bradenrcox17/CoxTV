@@ -1,11 +1,18 @@
 sub init()
     m.rows = m.top.findNode("rows")
+    m.nav = m.top.findNode("nav")
+    m.barBg = m.top.findNode("barBg")
+    m.mono = m.top.findNode("mono")
+    m.word = m.top.findNode("word")
     m.clock = m.top.findNode("clock")
     m.message = m.top.findNode("message")
     m.hint = m.top.findNode("hint")
     m.refreshTimer = m.top.findNode("refreshTimer")
     m.clockTimer = m.top.findNode("clockTimer")
-    m.rows.rowLabelFont = coxFont("bold", 32)
+    m.rows.rowLabelFont = coxFont("bold", 30)
+    m.pillFont = coxFont("semibold", 28)
+    m.pillFontSmall = coxFont("semibold", 22)
+    m.compact = false
 
     m.mode = "home"
     m.navLabels = ["Home", "Guide", "Sports", "Channels", "Search", "Settings"]
@@ -13,8 +20,11 @@ sub init()
     m.reply = invalid
     m.rowKinds = []
     m.firstShow = true
+    buildNav()
+    setCompact(false, -1)
 
     m.rows.observeField("rowItemSelected", "onCardSelected")
+    m.rows.observeField("rowItemFocused", "onRowFocus")
     m.refreshTimer.observeField("fire", "reload")
     m.clockTimer.observeField("fire", "updateClock")
     m.top.observeField("params", "onParams")
@@ -37,6 +47,7 @@ sub onParams()
         if p.mode = "sports" then m.mode = "sports"
     end if
     if m.mode = "sports" then m.navIndex = 2 else m.navIndex = 0
+    setCompact(m.compact, -1)
     onState()
 end sub
 
@@ -62,15 +73,97 @@ end sub
 
 ' ---------------------------------------------------------------- top bar (row 0)
 
-' The top bar as cards; the page you're on is the white one.
+' Stand-ins for the top bar in row 0 (drawn by the bar itself, not the row).
 function navCards() as object
     out = []
     for each label in m.navLabels
-        current = (label = "Home" and m.mode = "home") or (label = "Sports" and m.mode = "sports")
-        out.Push({ kind: "nav", key: label, title: label, mine: current })
+        out.Push({ kind: "nav", key: label, title: label })
     end for
     return out
 end function
+
+sub buildNav()
+    for each label in m.navLabels
+        pill = m.nav.createChild("Poster")
+        pill.uri = "pkg:/images/pill.9.png"
+        text = m.nav.createChild("Label")
+        text.text = label
+        text.horizAlign = "center"
+        text.vertAlign = "center"
+    end for
+end sub
+
+' Full size (at the top, or with the bar focused) or compact (scrolled down). [focusedNav] is the
+' bar item with focus, or -1.
+sub setCompact(compact as boolean, focusedNav as integer)
+    m.compact = compact
+    if compact then
+        h = 44
+        font = m.pillFontSmall
+        pad = 22
+        gap = 8
+        m.nav.translation = [330, 20]
+        m.mono.translation = [96, 22]
+        m.mono.width = 40
+        m.mono.height = 40
+        m.word.translation = [146, 22]
+        m.word.scale = [0.7, 0.7]
+        m.barBg.height = 84
+        m.rows.translation = [96, 110]
+    else
+        h = 60
+        font = m.pillFont
+        pad = 28
+        gap = 12
+        m.nav.translation = [430, 44]
+        m.mono.translation = [96, 46]
+        m.mono.width = 56
+        m.mono.height = 56
+        m.word.translation = [170, 48]
+        m.word.scale = [1, 1]
+        m.barBg.height = 140
+        m.rows.translation = [96, 150]
+    end if
+    x = 0
+    for i = 0 to m.navLabels.Count() - 1
+        pill = m.nav.getChild(i * 2)
+        label = m.nav.getChild(i * 2 + 1)
+        label.font = font
+        tw = Len(m.navLabels[i]) * Int(font.size * 0.58)
+        w = tw + pad * 2
+        pill.translation = [x, 0]
+        pill.width = w
+        pill.height = h
+        label.translation = [x, 0]
+        label.width = w
+        label.height = h
+        current = (i = 0 and m.mode = "home") or (i = 2 and m.mode = "sports")
+        if i = focusedNav then
+            pill.blendColor = "0xFF8200FF"
+            pill.opacity = 1
+            label.color = "0x0A0A0BFF"
+        else if current then
+            pill.blendColor = "0xEDEDEDFF"
+            pill.opacity = 1
+            label.color = "0x0A0A0BFF"
+        else
+            pill.opacity = 0
+            label.color = "0xA3A3A8FF"
+        end if
+        x = x + w + gap
+    end for
+end sub
+
+' Row 0 focused: the bar is full size with that item highlighted; any other row: compact.
+sub onRowFocus()
+    f = m.rows.rowItemFocused
+    if type(f) <> "roArray" or f.Count() < 2 or not m.rows.isInFocusChain() then return
+    if f[0] = 0 then
+        setCompact(false, f[1])
+    else
+        setCompact(f[0] > 1, -1) ' the first row of cards still shows the full bar
+    end if
+end sub
 
 sub openNav(label as string)
     if label = "Home" and m.mode <> "home" then
@@ -169,7 +262,7 @@ sub onData(event as object)
 end sub
 
 function cardSize(kind as string) as object
-    if kind = "nav" then return [200, 64]
+    if kind = "nav" then return [160, 4]
     if kind = "game" then return [520, 300]
     if kind = "upcoming" then return [520, 260]
     if kind = "channel" then return [340, 300]
@@ -189,7 +282,7 @@ sub showRows(contentRows as object)
         row.title = r.title
         size = cardSize(r.kind)
         sizes.Push(size)
-        if r.kind = "nav" then heights.Push(size[1] + 36) else heights.Push(size[1] + 76)
+        if r.kind = "nav" then heights.Push(4) else heights.Push(size[1] + 82)
         m.rowKinds.Push(r.kind)
         for each c in r.cards
             n = row.CreateChild("ContentNode")
@@ -211,6 +304,7 @@ sub showRows(contentRows as object)
         ' Open on the first row of cards (the top bar is one Up away).
         m.firstShow = false
         if rows.Count() > 1 then m.rows.jumpToRowItem = [1, 0] else m.rows.jumpToRowItem = [0, m.navIndex]
+        setCompact(false, -1)
     else if type(keep) = "roArray" and keep.Count() = 2 and keep[0] < rows.Count() then
         ' Keep your place when the rows refresh.
         r = keep[0]
