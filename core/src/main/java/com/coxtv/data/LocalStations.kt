@@ -17,21 +17,29 @@ data class LocalStation(val network: String, val channel: Channel, val city: Str
 /**
  * Picks your local stations from the playlist's local channels ("USA | LOCAL - CBS", ...):
  * for each network, the station whose city is nearest your ZIP code. Uses a bundled table of
- * US ZIP codes with their coordinates and city (assets/zips.csv.gz), so it works anywhere in
+ * US ZIP codes with their coordinates and city (assets/zips.bin), so it works anywhere in
  * the US without a lookup service.
  */
 class LocalStations(private val context: Context) {
     private class Place(val lat: Double, val lon: Double, val city: String, val state: String)
 
     /** ZIP -> place, and city name key -> every place with that name (one per ZIP). */
-    private val table: Pair<Map<String, Place>, Map<String, List<Place>>> by lazy { load() }
+    @Volatile private var loaded: Pair<Map<String, Place>, Map<String, List<Place>>>? = null
+    private val table: Pair<Map<String, Place>, Map<String, List<Place>>>
+        get() = loaded ?: synchronized(this) { loaded ?: load().also { if (it.first.isNotEmpty()) loaded = it } }
 
     private fun load(): Pair<Map<String, Place>, Map<String, List<Place>>> {
         val zips = HashMap<String, Place>(48_000)
         val cities = HashMap<String, MutableList<Place>>(32_000)
         runCatching {
-            context.assets.open("zips.csv.gz").use { raw ->
-                GZIPInputStream(raw).bufferedReader().forEachLine { line ->
+            // Named .bin so the build doesn't treat it as a .gz asset; read it gzipped or plain.
+            context.assets.open("zips.bin").use { raw ->
+                val input = java.io.BufferedInputStream(raw)
+                input.mark(2)
+                val gzipped = input.read() == 0x1f && input.read() == 0x8b
+                input.reset()
+                val stream = if (gzipped) GZIPInputStream(input) else input
+                stream.bufferedReader().forEachLine { line ->
                     val f = line.split(',')
                     if (f.size < 5) return@forEachLine
                     val lat = f[1].toDoubleOrNull() ?: return@forEachLine

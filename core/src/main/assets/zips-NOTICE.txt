@@ -1,4 +1,4 @@
-zips.csv.gz: US ZIP codes with coordinates, from the zipcodes npm package (v8.0.0).
+zips.bin (gzip-compressed CSV): US ZIP codes with coordinates, from the zipcodes npm package (v8.0.0).
 
 Software License Agreement (BSD License)
 
