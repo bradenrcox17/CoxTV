@@ -38,6 +38,18 @@ sub init()
     m.sameNoticeText = m.top.findNode("sameNoticeText")
     m.sameTimer = m.top.findNode("sameTimer")
     m.sameNoticeTimer = m.top.findNode("sameNoticeTimer")
+    m.bug = m.top.findNode("bug")
+    m.bugBg = m.top.findNode("bugBg")
+    m.bugScore = m.top.findNode("bugScore")
+    m.bugStatus = m.top.findNode("bugStatus")
+    m.bugChannel = m.top.findNode("bugChannel")
+    m.others = m.top.findNode("others")
+    m.othersList = m.top.findNode("othersList")
+    m.gamesTimer = m.top.findNode("gamesTimer")
+    m.othersList.observeField("rowItemSelected", "onOtherSelected")
+    m.gamesTimer.observeField("fire", "requestGames")
+    m.games = []
+    m.gamesReply = invalid
 
     m.video.observeField("state", "onVideoState")
     m.miniList.observeField("itemSelected", "onMiniSelected")
@@ -85,6 +97,8 @@ sub init()
 end sub
 
 sub onParams()
+    requestGames()
+    m.gamesTimer.control = "start"
     p = m.top.params
     if p.category <> invalid then m.category = p.category
     if p.key <> invalid then m.wantKey = p.key
@@ -124,6 +138,7 @@ sub onClosed()
     m.clockTimer.control = "stop"
     m.stallTimer.control = "stop"
     m.badgeTimer.control = "stop"
+    m.gamesTimer.control = "stop"
 end sub
 
 sub onList(event as object)
@@ -195,6 +210,7 @@ sub tune(index as integer, immediate as boolean)
     hideBadge()
     m.recentTimer.control = "stop"
     updateInfo()
+    updateGameUi()
     showInfo()
     m.nowNextReply = svcCall({ type: "nowNext", key: m.channel.id }, "onNowNext")
     m.zapTimer.control = "stop"
@@ -396,6 +412,7 @@ end sub
 sub hideInfo()
     m.info.visible = false
     m.infoTimer.control = "stop"
+    if m.othersList.isInFocusChain() then m.top.setFocus(true)
 end sub
 
 sub onClockTick()
@@ -423,9 +440,9 @@ end sub
 sub setFavVisual(isFav as boolean)
     m.infoFav.visible = isFav
     if isFav then
-        m.infoName.translation = [412, 734]
+        m.infoName.translation = [526, 794]
     else
-        m.infoName.translation = [360, 734]
+        m.infoName.translation = [480, 794]
     end if
 end sub
 
@@ -459,12 +476,13 @@ sub renderProgram()
         if p[1] > p[0] then frac = (nowSecs() - p[0]) / (p[1] - p[0])
         if frac < 0 then frac = 0
         if frac > 1 then frac = 1
-        m.infoBar.width = 600 * frac
+        m.infoBar.width = 800 * frac
         m.infoBar.visible = true
         m.infoBarBg.visible = true
     end if
     if m.nowNext <> invalid then
         m.infoNext.text = "Next   " + fmtClock(m.nowNext[0]) + "   " + m.nowNext[2]
+        m.infoDesc.text = m.infoNext.text ' one line under the title: what's next, else the description
     else
         m.infoNext.text = ""
     end if
@@ -513,6 +531,17 @@ function onKeyEvent(key as string, press as boolean) as boolean
         return true
     end if
 
+    ' In "Other live games": OK switches (handled by the row); anything that leaves the row
+    ' returns to the video with the overlay up.
+    if m.othersList.isInFocusChain() then
+        if key = "back" or key = "left" or key = "up" or key = "down" then
+            m.top.setFocus(true)
+            showInfo()
+            return true
+        end if
+        return false
+    end if
+
     if m.mini.visible then
         if key = "back" or key = "right" or key = "left" then
             closeMini()
@@ -536,6 +565,9 @@ function onKeyEvent(key as string, press as boolean) as boolean
         end if
     else if key = "left" then
         openMini()
+    else if key = "right" and m.info.visible and m.others.visible then
+        m.infoTimer.control = "stop" ' stays up while you pick
+        m.othersList.setFocus(true)
     else if key = "right" or key = "info" then
         showInfo()
     else if key = "options" then
@@ -707,4 +739,88 @@ sub onRemote()
     else if cmd = "prev" and m.prevIndex >= 0 then
         tune(m.prevIndex, true)
     end if
+end sub
+
+' ---------------------------------------------------------------- live games (scorebug, other games)
+
+sub requestGames()
+    m.gamesReply = svcCall({ type: "games" }, "onGames")
+end sub
+
+sub onGames(event as object)
+    if m.gamesReply = invalid or not event.getRoSGNode().isSameNode(m.gamesReply) then return
+    m.gamesReply = invalid
+    data = event.getData()
+    if type(data.games) = "roArray" then m.games = data.games else m.games = []
+    updateGameUi()
+end sub
+
+' The scorebug for the game on this channel, and the other live games (each once, not this one).
+sub updateGameUi()
+    if m.channel = invalid then return
+    current = invalid
+    for each g in m.games
+        if type(g.row) = "roArray" and g.row.Count() > 0 and g.row[0] = m.channel.id then current = g
+    end for
+    if current <> invalid and type(current.teams) = "roArray" and current.teams.Count() = 2 then
+        setBugSlot("A", current.teams[0])
+        setBugSlot("B", current.teams[1])
+        score = current.score
+        if score = invalid or score = "" then score = "vs"
+        m.bugScore.text = score
+        m.bugStatus.text = current.status
+        m.bugChannel.text = current.chName
+        m.bugBg.width = 720
+        m.bug.visible = true
+    else
+        m.bug.visible = false
+    end if
+    root = CreateObject("roSGNode", "ContentNode")
+    row = root.CreateChild("ContentNode")
+    for each g in m.games
+        isCurrent = current <> invalid and (g.title = current.title)
+        if type(g.row) = "roArray" and g.row.Count() > 0 and g.row[0] <> m.channel.id and not isCurrent then
+            n = row.CreateChild("ContentNode")
+            n.addFields({ teams: [], score: "", status: "", chName: "", row: [] })
+            n.title = g.title
+            for each f in ["teams", "score", "status", "chName", "row"]
+                if g[f] <> invalid then n.setField(f, g[f])
+            end for
+        end if
+    end for
+    focusedHere = m.othersList.isInFocusChain()
+    m.others.visible = row.getChildCount() > 0
+    if m.others.visible then
+        m.othersList.content = root
+    else if focusedHere then
+        m.top.setFocus(true)
+    end if
+end sub
+
+sub setBugSlot(w as string, t as object)
+    m.top.findNode("bugRing" + w).blendColor = t.c
+    logo = m.top.findNode("bugLogo" + w)
+    abbr = m.top.findNode("bugAbbr" + w)
+    logo.uri = t.l
+    logo.visible = t.l <> ""
+    abbr.text = t.a
+    abbr.visible = t.l = ""
+end sub
+
+' Switch to the picked game (adding its channel to the up/down list when it isn't in it).
+sub onOtherSelected()
+    sel = m.othersList.rowItemSelected
+    if type(sel) <> "roArray" or sel.Count() < 2 or m.othersList.content = invalid then return
+    card = m.othersList.content.getChild(sel[0]).getChild(sel[1])
+    m.top.setFocus(true)
+    if card = invalid or type(card.row) <> "roArray" or card.row.Count() = 0 or m.content = invalid then return
+    key = card.row[0]
+    for i = 0 to m.content.getChildCount() - 1
+        if m.content.getChild(i).id = key then
+            tune(i, true)
+            return
+        end if
+    end for
+    appendContentRows(m.content, [card.row], 0, 1)
+    tune(m.content.getChildCount() - 1, true)
 end sub

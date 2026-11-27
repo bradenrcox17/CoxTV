@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  One card in a Home / Sports row (RowList item). itemContent.kind says what it shows:
+  game (team logos, score, LIVE badge, channel logo), upcoming (a kickoff), channel (what's on),
+  category, team, or link (a shortcut such as the College Football guide).
+  Team logos sit in one logo slot: a dark disc with a ring in the team's color and the logo
+  fitted inside, or the team's short name when there's no logo.
+-->
+<component name="HomeCard" extends="Group">
+  <interface>
+    <field id="itemContent" type="node" onChange="onContent" />
+    <field id="width" type="float" onChange="layout" />
+    <field id="height" type="float" onChange="layout" />
+    <field id="focusPercent" type="float" onChange="onFocus" />
+    <field id="rowListHasFocus" type="boolean" onChange="onFocus" />
+  </interface>
+  <script type="text/brightscript" uri="HomeCard.brs" />
+  <script type="text/brightscript" uri="pkg:/components/common/Utils.brs" />
+  <children>
+    <Poster id="ring" uri="pkg:/images/panel.9.png" blendColor="0xEDEDEDFF" visible="false" />
+    <Poster id="bg" uri="pkg:/images/panel.9.png" blendColor="0x141416FF" />
+
+    <Poster id="badge" uri="pkg:/images/pill.9.png" blendColor="0xE5383BFF" visible="false" />
+    <Label id="badgeText" color="0xFFFFFFFF" vertAlign="center"><Font role="font" uri="pkg:/fonts/geist_bold.ttf" size="22" /></Label>
+    <Label id="status" color="0xA3A3A8FF"><Font role="font" uri="pkg:/fonts/geist_semibold.ttf" size="24" /></Label>
+
+    <Poster id="plate" uri="pkg:/images/tile.9.png" blendColor="0x2A2A2EFF" visible="false" />
+    <Poster id="chLogo" loadDisplayMode="scaleToFit" visible="false" />
+    <Label id="chName" color="0xEDEDEDFF" horizAlign="center" vertAlign="center" wrap="true" maxLines="2" visible="false"><Font role="font" uri="pkg:/fonts/geist_bold.ttf" size="24" /></Label>
+
+    <Poster id="discA" uri="pkg:/images/disc.png" blendColor="0x232327FF" visible="false" />
+    <Poster id="ringA" uri="pkg:/images/ring.png" visible="false" />
+    <Poster id="logoA" loadDisplayMode="scaleToFit" visible="false" />
+    <Label id="abbrA" color="0xEDEDEDFF" horizAlign="center" vertAlign="center" visible="false"><Font role="font" uri="pkg:/fonts/geist_black.ttf" size="28" /></Label>
+    <Poster id="discB" uri="pkg:/images/disc.png" blendColor="0x232327FF" visible="false" />
+    <Poster id="ringB" uri="pkg:/images/ring.png" visible="false" />
+    <Poster id="logoB" loadDisplayMode="scaleToFit" visible="false" />
+    <Label id="abbrB" color="0xEDEDEDFF" horizAlign="center" vertAlign="center" visible="false"><Font role="font" uri="pkg:/fonts/geist_black.ttf" size="28" /></Label>
+
+    <Label id="score" horizAlign="center" vertAlign="center" color="0xEDEDEDFF"><Font role="font" uri="pkg:/fonts/geist_mono.ttf" size="44" /></Label>
+    <Label id="title" color="0xEDEDEDFF"><Font role="font" uri="pkg:/fonts/geist_semibold.ttf" size="28" /></Label>
+    <Label id="line2" color="0xA3A3A8FF"><Font role="font" uri="pkg:/fonts/geist_regular.ttf" size="22" /></Label>
+    <Rectangle id="barBg" height="5" color="0x2A2A2EFF" visible="false" />
+    <Rectangle id="bar" height="5" color="0xFF8200FF" visible="false" />
+  </children>
+</component>

@@ -276,6 +276,8 @@ function syncRead(name as string) as dynamic
         return categoryOrder()
     else if name = "teams" then
         return favoriteTeams()
+    else if name = "zip" then
+        return regRead("zip")
     end if
     return invalid
 end function
@@ -306,24 +308,43 @@ sub syncWrite(name as string, value as dynamic)
         if type(value) = "roArray" and value.Count() > 0 then setCategoryOrder(value)
     else if name = "teams" then
         if type(value) = "roAssociativeArray" then regWrite("teams", FormatJson(value))
+    else if name = "zip" then
+        if value <> invalid and GetInterface(value, "ifString") <> invalid then
+            regWrite("zip", value)
+            m.locals = invalid ' pick local stations again
+        end if
     end if
 end sub
 
 function syncMerge(name as string, server as dynamic, localValue as dynamic) as dynamic
     if name = "categories" then return server
+    if name = "zip" then
+        if server <> invalid and GetInterface(server, "ifString") <> invalid and server <> "" then return server
+        return localValue
+    end if
     if name = "teams" then
-        out = { ncaaf: [] }
-        seen = {}
+        ' Every sport's list, merged by team key (not just college).
+        out = {}
         for each src in [server, localValue]
-            if type(src) = "roAssociativeArray" and type(src.ncaaf) = "roArray" then
-                for each t in src.ncaaf
-                    if t.key <> invalid and not seen.DoesExist(t.key) then
-                        seen[t.key] = true
-                        out.ncaaf.Push(t)
+            if type(src) = "roAssociativeArray" then
+                for each sport in src
+                    if type(src[sport]) = "roArray" then
+                        if type(out[sport]) <> "roArray" then out[sport] = []
+                        seen = {}
+                        for each t in out[sport]
+                            seen[t.key] = true
+                        end for
+                        for each t in src[sport]
+                            if t.key <> invalid and not seen.DoesExist(t.key) then
+                                seen[t.key] = true
+                                out[sport].Push(t)
+                            end if
+                        end for
                     end if
                 end for
             end if
         end for
+        if type(out.ncaaf) <> "roArray" then out.ncaaf = []
         return out
     end if
     out = []
@@ -350,7 +371,14 @@ function syncHash(value as dynamic) as string
 end function
 
 function syncIsEmpty(name as string, value as dynamic) as boolean
-    if name = "teams" then return type(value) <> "roAssociativeArray" or type(value.ncaaf) <> "roArray" or value.ncaaf.Count() = 0
+    if name = "zip" then return value = invalid or GetInterface(value, "ifString") = invalid or value = ""
+    if name = "teams" then
+        if type(value) <> "roAssociativeArray" then return true
+        for each sport in value
+            if type(value[sport]) = "roArray" and value[sport].Count() > 0 then return false
+        end for
+        return true
+    end if
     if name = "categories" then return regRead("categories") = ""
     return type(value) <> "roArray" or value.Count() = 0
 end function
@@ -367,7 +395,7 @@ function syncPrefs() as boolean
     push = {}
     changed = false
     nowMs = CreateObject("roDateTime").AsSeconds() * 1000&
-    for each name in ["favorites", "categories", "hidden", "teams"]
+    for each name in ["favorites", "categories", "hidden", "teams", "zip"]
         localValue = syncRead(name)
         localHash = syncHash(localValue)
         srv = server[name]

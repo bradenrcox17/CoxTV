@@ -24,7 +24,7 @@ sub init()
         pushScreen("SetupScreen", { firstRun: true })
     else
         startLoad(false) ' always open on the home screen (not the last channel)
-        pushScreen("HomeScreen", {})
+        pushScreen("HubScreen", { mode: "home" })
     end if
 end sub
 
@@ -51,7 +51,7 @@ end sub
 sub onPlaylistState()
     if m.global.bus.playlistState <> "ready" or not m.resumePending then return
     m.resumePending = false
-    if m.stack.Count() = 1 and m.stack[0].subtype() = "HomeScreen" then
+    if m.stack.Count() = 1 and m.stack[0].subtype() = "HubScreen" then
         pushScreen("PlayerScreen", { category: regRead("lastCategory", "__all__"), key: regRead("lastKey") })
     end if
 end sub
