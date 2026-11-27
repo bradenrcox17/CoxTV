@@ -1,11 +1,11 @@
-package com.coxtv.mobile.ui
+package com.coxtv.data
 
-import com.coxtv.data.DeviceLink
-import com.coxtv.data.LocalStation
-import com.coxtv.data.SportsGame
-import com.coxtv.data.Teams
-import com.coxtv.data.TvRepository
 import com.coxtv.data.db.ProgramEntity
+
+/*
+ * Live games as the apps show them (phone and Fire TV; the Roku has the same rules in HomeData.brs):
+ * the same game across channels and title formats, scores as numbers, your local stations.
+ */
 
 /** "Florida St." and "Florida State" are the same school. */
 private fun normKey(name: String): String {

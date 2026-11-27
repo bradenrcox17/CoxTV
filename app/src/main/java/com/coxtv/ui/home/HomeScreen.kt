@@ -78,6 +78,8 @@ fun HomeScreen(
     onEditSources: () -> Unit,
     onFavoriteTeams: () -> Unit,
     onCheckUpdates: () -> Unit,
+    /** Open on this category (Home > Categories, Sports shortcuts) instead of the last one used. */
+    initialCategory: String? = null,
 ) {
     val repo = container.repository
     val context = LocalContext.current
@@ -99,11 +101,11 @@ fun HomeScreen(
     val epgUpdating by remember { EpgRefreshWorker.isRunning(context) }.collectAsStateCompat(false)
     val lastEpg by container.settings.lastEpgRefresh.collectAsStateCompat(0L)
 
-    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    var selected by rememberSaveable { mutableStateOf(initialCategory) }
     var pendingCategory by remember { mutableStateOf<String?>(null) }
     // The category you actually opened (clicked, or moved into its list), as opposed to one
     // merely passed over in the sidebar.
-    var anchorCategory by rememberSaveable { mutableStateOf<String?>(null) }
+    var anchorCategory by rememberSaveable { mutableStateOf(initialCategory) }
     var scrolledFor by rememberSaveable { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
     var refreshing by remember { mutableStateOf(false) }

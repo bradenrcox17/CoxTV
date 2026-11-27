@@ -39,6 +39,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.coxtv.AppContainer
+import com.coxtv.data.LiveScore
+import com.coxtv.data.scoresByGame
+import com.coxtv.data.forGame
+import com.coxtv.data.shownGames
 import com.coxtv.data.Categories
 import com.coxtv.data.SportsGame
 import com.coxtv.data.Teams

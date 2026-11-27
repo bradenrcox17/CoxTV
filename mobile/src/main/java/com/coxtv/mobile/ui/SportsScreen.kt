@@ -30,6 +30,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.coxtv.AppContainer
+import com.coxtv.data.scoresByGame
+import com.coxtv.data.forGame
+import com.coxtv.data.shownGames
 import com.coxtv.data.Categories
 import com.coxtv.data.DeviceLink
 import com.coxtv.data.Sports

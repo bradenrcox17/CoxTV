@@ -39,6 +39,13 @@ android {
     }
 
     buildTypes {
+        debug {
+            // CI preview builds (-Pcoxtv.preview) install next to the real app instead of over it.
+            if (providers.gradleProperty("coxtv.preview").isPresent) {
+                applicationIdSuffix = ".preview"
+                versionNameSuffix = "-preview"
+            }
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

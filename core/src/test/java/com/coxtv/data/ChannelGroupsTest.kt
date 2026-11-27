@@ -134,6 +134,8 @@ class TeamsTest {
         assertEquals(listOf("Chiefs", "Raiders"), Teams.sides("Football: Chiefs vs. Raiders (Chiefs vs. Raiders)"))
         assertEquals(listOf("Juventus", "Unicaja"), Teams.sides("Košarka - FIBA Liga šampiona: Juventus - Unicaja"))
         assertEquals(emptyList<String>(), Teams.sides("Premier Padel Tennis : Germany, First Round"))
+        // A league before a dash isn't a team.
+        assertEquals(listOf("Florida", "Florida State"), Teams.sides("College Football - Florida at Florida State"))
     }
 
     @Test fun matchesNicknamesNotOtherSchools() {
