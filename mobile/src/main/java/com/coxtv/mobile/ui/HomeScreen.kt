@@ -48,7 +48,7 @@ import com.coxtv.data.db.ProgramEntity
 import com.coxtv.mobile.ui.theme.CoxColors
 
 /**
- * Home: a live scores bar, live games (your teams first), what's on your favorite channels and
+ * Home: live games (your teams first), what's on your favorite channels and
  * your categories. With no games on, the bar shows what's coming up and your teams' next games.
  */
 @Composable
@@ -87,24 +87,8 @@ fun HomeScreen(
             }
         }
 
-        // Scores bar: live games, else what's coming up.
-        if (games.isNotEmpty()) {
-            item(key = "ticker") {
-                Column {
-                    BarLabel("LIVE SCORES", CoxColors.Accent)
-                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(games, key = { "t:" + it.channel.id }) { g ->
-                            val sides = Teams.sides(g.title)
-                            val sc = scores.forGame(g)
-                            TickerChip(container, g.league, sides, g.channel,
-                                top = sc?.forSides(sides) ?: g.league,
-                                bottom = sc?.status?.ifBlank { null } ?: g.channel.name,
-                                onClick = { onPlay(g.channel.id, Categories.SPORTS) })
-                        }
-                    }
-                }
-            }
-        } else if (upcoming.isNotEmpty()) {
+        // With no games on, a bar of what's coming up (live games have their own cards below).
+        if (games.isEmpty() && upcoming.isNotEmpty()) {
             item(key = "ticker") {
                 Column {
                     BarLabel("COMING UP", CoxColors.TextDim)
