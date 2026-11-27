@@ -3,6 +3,19 @@
 package com.coxtv.ui.player
 
 import android.view.KeyEvent
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.ui.focus.onFocusChanged
+import com.coxtv.data.LiveScore
+import com.coxtv.data.SportsGame
+import com.coxtv.data.Teams
+import com.coxtv.data.forGame
+import com.coxtv.data.sameGame
+import com.coxtv.data.scoresByGame
+import com.coxtv.data.shownGames
+import com.coxtv.ui.components.LiveBadge
+import com.coxtv.ui.components.TeamSlot
+import com.coxtv.ui.components.touchClick
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -119,6 +132,22 @@ fun PlayerScreen(
 
     var currentId by remember { mutableStateOf(channelId) }
     val current = remember(allChannels, currentId) { allChannels?.firstOrNull { it.id == currentId } }
+
+    // Live games: the scorebug for this one, and the others to switch to (each once, on your
+    // local station where it's showing).
+    val liveGames by repo.sports.collectAsStateCompat(emptyList())
+    val cfb by repo.cfbGuide.collectAsStateCompat(null)
+    val locals by repo.localStations.collectAsStateCompat(emptyList())
+    val scores = remember(cfb) { scoresByGame(cfb) }
+    val shownLive = remember(liveGames, cfb, locals, nowPlaying) { shownGames(liveGames, cfb, locals, nowPlaying) }
+    val game = remember(shownLive, liveGames, currentId) {
+        shownLive.firstOrNull { it.channel.id == currentId } ?: liveGames.firstOrNull { it.channel.id == currentId }
+    }
+    val otherGames = remember(shownLive, game, currentId) {
+        shownLive.filter { it.channel.id != currentId && (game == null || !sameGame(it.title, game.title)) }
+    }
+    var othersFocused by remember { mutableStateOf(false) }
+    val othersFocus = remember { FocusRequester() }
 
     var showInfo by remember { mutableStateOf(true) }
     var infoNonce by remember { mutableIntStateOf(0) }
@@ -350,8 +379,10 @@ fun PlayerScreen(
         sameGameNonce++
     }
 
-    LaunchedEffect(showInfo, infoNonce) {
-        if (showInfo) {
+    // Nothing covers the video by default: the overlay hides after 5 seconds (it stays up while
+    // you're picking from Other live games).
+    LaunchedEffect(showInfo, infoNonce, othersFocused) {
+        if (showInfo && !othersFocused) {
             delay(5_000)
             showInfo = false
         }
@@ -440,6 +471,12 @@ fun PlayerScreen(
             }
             .onKeyEvent { ev ->
                 if (ev.type != KeyEventType.KeyDown || showMiniGuide || sameGamePrompt != null) return@onKeyEvent false
+                // A key the Other live games row didn't use (Left on the first game): back to the video.
+                if (othersFocused) {
+                    runCatching { rootFocus.requestFocus() }
+                    flashInfo()
+                    return@onKeyEvent true
+                }
                 when (val code = ev.nativeKeyEvent.keyCode) {
                     KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_UP -> { zap(+1); true }
                     KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN -> { zap(-1); true }
@@ -447,7 +484,14 @@ fun PlayerScreen(
                         if (showInfo) showInfo = false else flashInfo()
                         true
                     }
-                    KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_INFO -> { flashInfo(); true }
+                    KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_INFO -> {
+                        if (code == KeyEvent.KEYCODE_DPAD_RIGHT && showInfo && otherGames.isNotEmpty()) {
+                            runCatching { othersFocus.requestFocus() }
+                        } else {
+                            flashInfo()
+                        }
+                        true
+                    }
                     // Back to the channel watched before this one.
                     KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_LAST_CHANNEL, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
                         previousId?.let { id -> allChannels?.firstOrNull { it.id == id } }?.let(::tune)
@@ -568,7 +612,18 @@ fun PlayerScreen(
         ) {
             current?.let { ch ->
                 InfoOverlay(
+                    container = container,
                     channel = ch,
+                    game = game,
+                    scores = scores,
+                    otherGames = otherGames,
+                    othersFocus = othersFocus,
+                    onOthersFocused = { othersFocused = it },
+                    onLeaveOthers = {
+                        runCatching { rootFocus.requestFocus() }
+                        flashInfo()
+                    },
+                    onSwitch = { g -> tune(g.channel) },
                     programs = nowNext,
                     now = now,
                     fmt = fmt,
@@ -623,9 +678,20 @@ private class TouchActions(
     val onToggleFavorite: () -> Unit,
 )
 
+/** Translucent panel behind the overlay's card, pills and scorebug. */
+private val Glass = Color(0xE60C0C0E)
+
 @Composable
 private fun InfoOverlay(
+    container: AppContainer,
     channel: Channel,
+    game: SportsGame?,
+    scores: Map<String, LiveScore>,
+    otherGames: List<SportsGame>,
+    othersFocus: FocusRequester,
+    onOthersFocused: (Boolean) -> Unit,
+    onLeaveOthers: () -> Unit,
+    onSwitch: (SportsGame) -> Unit,
     programs: List<ProgramEntity>,
     now: Long,
     fmt: com.coxtv.ui.components.TimeFormatter,
@@ -633,64 +699,146 @@ private fun InfoOverlay(
 ) {
     val current = programs.firstOrNull { now in it.startMs until it.endMs }
     val next = programs.firstOrNull { it.startMs >= (current?.endMs ?: now) }
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.92f))))
-            .padding(start = 48.dp, end = 48.dp, top = 60.dp, bottom = 32.dp),
-    ) {
-        Row(verticalAlignment = Alignment.Top) {
-            Column(Modifier.width(150.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                ChannelLogo(channel, Modifier.size(width = 130.dp, height = 78.dp))
-                Spacer(Modifier.height(6.dp))
-                Text(channel.number.toString(), fontSize = 30.sp, fontFamily = com.coxtv.ui.theme.CoxFonts.Mono)
+    val sides = remember(game?.title) { game?.let { Teams.sides(it.title) }.orEmpty() }
+    Box(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 24.dp)) {
+        // Scorebug during a game: both teams, score and clock (when known), the channel.
+        if (game != null && sides.size == 2) {
+            val score = scores.forGame(game)
+            Row(
+                Modifier.align(Alignment.TopStart).background(Glass, RoundedCornerShape(16.dp)).padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                TeamSlot(container, game.league, sides[0], 40.dp)
+                Text(score?.forSides(sides) ?: "vs", fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = com.coxtv.ui.theme.CoxFonts.Mono)
+                TeamSlot(container, game.league, sides[1], 40.dp)
+                Column {
+                    Text(score?.status?.ifBlank { null } ?: game.league, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text(game.channel.name, fontSize = 11.sp, color = CoxColors.TextDim, maxLines = 1)
+                }
             }
-            Spacer(Modifier.width(24.dp))
-            Column(Modifier.weight(1f)) {
+        }
+
+        Column(Modifier.fillMaxWidth().align(Alignment.BottomCenter), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (otherGames.isNotEmpty()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(channel.name, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (channel.favorite) Text("  ★", color = CoxColors.Fav, fontSize = 22.sp)
-                    Spacer(Modifier.weight(1f))
-                    Clock()
+                    Text(
+                        "Other live games  ▸",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.background(Glass, RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 10.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    LazyRow(
+                        modifier = Modifier
+                            .focusRequester(othersFocus)
+                            .onFocusChanged { onOthersFocused(it.hasFocus) }
+                            .onPreviewKeyEvent { ev ->
+                                val leave = ev.type == KeyEventType.KeyDown && ev.nativeKeyEvent.keyCode in setOf(
+                                    KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_BACK,
+                                )
+                                if (leave) onLeaveOthers()
+                                leave
+                            },
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(otherGames, key = { it.channel.id }) { g -> OtherGameChip(container, g, scores.forGame(g)) { onSwitch(g) } }
+                    }
                 }
-                Spacer(Modifier.height(6.dp))
-                if (current != null) {
-                    Text(current.title, style = MaterialTheme.typography.titleLarge, color = CoxColors.Accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+
+            Row(
+                Modifier.fillMaxWidth().background(Glass, RoundedCornerShape(20.dp)).padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.width(130.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    ChannelLogo(channel, Modifier.size(width = 112.dp, height = 64.dp))
+                    Spacer(Modifier.height(4.dp))
+                    Text(channel.number.toString(), fontSize = 20.sp, fontFamily = com.coxtv.ui.theme.CoxFonts.Mono, color = CoxColors.TextDim)
+                }
+                Spacer(Modifier.width(18.dp))
+                Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(fmt.range(current.startMs, current.endMs), style = MaterialTheme.typography.bodyMedium, color = CoxColors.TextDim)
-                        Spacer(Modifier.width(12.dp))
-                        ProgressLine(
-                            (now - current.startMs).toFloat() / (current.endMs - current.startMs).coerceAtLeast(1),
-                            Modifier.width(260.dp),
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Text("${((current.endMs - now) / 60_000).coerceAtLeast(0)} min left", style = MaterialTheme.typography.bodySmall, color = CoxColors.TextDim)
+                        LiveBadge()
+                        Spacer(Modifier.width(8.dp))
+                        Text(channel.name, style = MaterialTheme.typography.bodyMedium, color = CoxColors.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        if (channel.favorite) Text("  ★", color = CoxColors.Fav, fontSize = 16.sp)
+                        Spacer(Modifier.weight(1f))
+                        Clock()
                     }
-                    current.description?.let {
+                    Spacer(Modifier.height(4.dp))
+                    if (current != null) {
+                        Text(current.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(fmt.time(current.startMs), style = MaterialTheme.typography.bodySmall, color = CoxColors.TextDim)
+                            Spacer(Modifier.width(10.dp))
+                            ProgressLine(
+                                (now - current.startMs).toFloat() / (current.endMs - current.startMs).coerceAtLeast(1),
+                                Modifier.weight(1f),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(fmt.time(current.endMs), style = MaterialTheme.typography.bodySmall, color = CoxColors.TextDim)
+                            Spacer(Modifier.width(14.dp))
+                            Text("${((current.endMs - now) / 60_000).coerceAtLeast(0)} min left", style = MaterialTheme.typography.bodySmall, color = CoxColors.TextDim)
+                        }
+                    } else {
+                        Text("No program information", style = MaterialTheme.typography.titleMedium, color = CoxColors.TextDim)
+                    }
+                    val line = next?.let { "Next  ${fmt.time(it.startMs)}  ${it.title}" } ?: current?.description
+                    if (!line.isNullOrBlank()) {
                         Spacer(Modifier.height(4.dp))
-                        Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, color = CoxColors.Text.copy(alpha = 0.85f))
-                    }
-                } else {
-                    Text("No program information", style = MaterialTheme.typography.titleMedium, color = CoxColors.TextDim)
-                }
-                next?.let {
-                    Spacer(Modifier.height(6.dp))
-                    Text("Next  ${fmt.time(it.startMs)}  ${it.title}", style = MaterialTheme.typography.bodyMedium, color = CoxColors.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Spacer(Modifier.height(8.dp))
-                if (touchActions == null) {
-                    Text("▲▼ Channel    ◀ Mini guide    ⏪ Previous channel    OK Hide", style = MaterialTheme.typography.labelSmall, color = CoxColors.TextDim.copy(alpha = 0.7f))
-                } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        CoxButton("▲  Up", onClick = touchActions.onChannelUp)
-                        CoxButton("▼  Down", onClick = touchActions.onChannelDown)
-                        CoxButton("Channel list", onClick = touchActions.onChannelList)
-                        CoxButton("Guide", onClick = touchActions.onFullGuide)
-                        CoxButton(if (channel.favorite) "★  Favorite" else "☆  Favorite", onClick = touchActions.onToggleFavorite)
+                        Text(line, style = MaterialTheme.typography.bodyMedium, color = CoxColors.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Spacer(Modifier.height(6.dp))
-                    Text("Swipe ↑↓ to change channel   •   Swipe → for the channel list   •   Tap to hide", style = MaterialTheme.typography.labelSmall, color = CoxColors.TextDim.copy(alpha = 0.7f))
+                    if (touchActions == null) {
+                        Text(
+                            if (otherGames.isNotEmpty()) "▲▼ Channel    ▶ Other live games    ◀ Mini guide    ⏪ Previous channel    OK Hide"
+                            else "▲▼ Channel    ◀ Mini guide    ⏪ Previous channel    OK Hide",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = CoxColors.TextDim.copy(alpha = 0.7f),
+                        )
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            CoxButton("▲  Up", onClick = touchActions.onChannelUp)
+                            CoxButton("▼  Down", onClick = touchActions.onChannelDown)
+                            CoxButton("Channel list", onClick = touchActions.onChannelList)
+                            CoxButton("Guide", onClick = touchActions.onFullGuide)
+                            CoxButton(if (channel.favorite) "★  Favorite" else "☆  Favorite", onClick = touchActions.onToggleFavorite)
+                        }
+                    }
                 }
+            }
+        }
+    }
+}
+
+/** A game in Other live games: both logos, score (or league) and channel. */
+@Composable
+private fun OtherGameChip(container: AppContainer, game: SportsGame, score: LiveScore?, onClick: () -> Unit) {
+    val sides = remember(game.title) { Teams.sides(game.title) }
+    androidx.tv.material3.Surface(
+        onClick = onClick,
+        modifier = Modifier.height(56.dp).touchClick(onClick),
+        shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
+        colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
+            containerColor = Glass,
+            contentColor = CoxColors.Text,
+            focusedContainerColor = CoxColors.Text,
+            focusedContentColor = CoxColors.Bg,
+        ),
+        scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+    ) {
+        Row(Modifier.padding(start = 6.dp, end = 14.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (sides.size == 2) {
+                TeamSlot(container, game.league, sides[0], 40.dp)
+                TeamSlot(container, game.league, sides[1], 40.dp, Modifier.offset(x = (-8).dp))
+            } else {
+                ChannelLogo(game.channel, Modifier.size(width = 56.dp, height = 32.dp))
+                Spacer(Modifier.width(8.dp))
+            }
+            Column {
+                Text(score?.forSides(sides) ?: game.league, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = com.coxtv.ui.theme.CoxFonts.Mono, maxLines = 1)
+                Text(game.channel.name, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(120.dp))
             }
         }
     }

@@ -64,6 +64,7 @@ class SettingsStore(private val context: Context) {
         val guideEtag = stringPreferencesKey("guide_etag")
         val channelsEtag = stringPreferencesKey("channels_etag")
         val teams = stringPreferencesKey("teams")
+        val zip = stringPreferencesKey("zip")
         val syncState = stringPreferencesKey("sync_state")
     }
 
@@ -186,6 +187,13 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setTeams(json: String) {
         context.dataStore.edit { it[Keys.teams] = json }
+    }
+
+    /** The ZIP code local channels are chosen by (shared through settings sync). */
+    val zip: Flow<String> = data.map { it[Keys.zip].orEmpty() }
+
+    suspend fun setZip(zip: String) {
+        context.dataStore.edit { if (zip.isBlank()) it.remove(Keys.zip) else it[Keys.zip] = zip.trim() }
     }
 
     /** Settings sync bookkeeping (JSON: field -> {"t": server version, "h": value hash}). */

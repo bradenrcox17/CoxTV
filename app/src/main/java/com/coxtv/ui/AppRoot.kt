@@ -25,6 +25,9 @@ import com.coxtv.data.Categories
 import com.coxtv.ui.components.CoxWordmark
 import com.coxtv.ui.guide.GuideScreen
 import com.coxtv.ui.home.HomeScreen
+import com.coxtv.ui.hub.HubActions
+import com.coxtv.ui.hub.HubScreen
+import com.coxtv.ui.settings.SettingsScreen
 import com.coxtv.ui.login.LoginScreen
 import com.coxtv.ui.organize.OrganizeScreen
 import com.coxtv.ui.player.PlayerScreen
@@ -39,6 +42,9 @@ sealed interface Screen {
     data object Loading : Screen { override val key = "loading" }
     data class Login(val canGoBack: Boolean) : Screen { override val key = "login" }
     data object Home : Screen { override val key = "home" }
+    data object Sports : Screen { override val key = "sports" }
+    data class Channels(val category: String?) : Screen { override val key = "channels" }
+    data object Settings : Screen { override val key = "settings" }
     data class Guide(val category: String) : Screen { override val key = "guide" }
     data object Search : Screen { override val key = "search" }
     data class Organize(val tab: Int = 0) : Screen { override val key = "organize" }
@@ -117,7 +123,22 @@ fun AppRoot(container: AppContainer) {
                     },
                 )
 
-                Screen.Home -> HomeScreen(
+                Screen.Home, Screen.Sports -> HubScreen(
+                    container = container,
+                    sports = screen == Screen.Sports,
+                    actions = HubActions(
+                        onHome = { if (screen == Screen.Sports) pop() },
+                        onSports = { if (screen != Screen.Sports) push(Screen.Sports) },
+                        onGuide = { push(Screen.Guide(Categories.ALL)) },
+                        onChannels = { category -> push(Screen.Channels(category)) },
+                        onSearch = { push(Screen.Search) },
+                        onSettings = { push(Screen.Settings) },
+                        onFavoriteTeams = { push(Screen.Organize(tab = 3)) },
+                        onPlay = { id, category -> push(Screen.Player(id, category)) },
+                    ),
+                )
+
+                is Screen.Channels -> HomeScreen(
                     container = container,
                     onPlay = { id, category -> push(Screen.Player(id, category)) },
                     onOpenGuide = { category -> push(Screen.Guide(category)) },
@@ -126,6 +147,14 @@ fun AppRoot(container: AppContainer) {
                     onFavoriteTeams = { push(Screen.Organize(tab = 3)) },
                     onEditSources = { push(Screen.Login(canGoBack = true)) },
                     onCheckUpdates = { container.updates.check() },
+                    initialCategory = screen.category,
+                )
+
+                Screen.Settings -> SettingsScreen(
+                    container = container,
+                    onEditSources = { push(Screen.Login(canGoBack = true)) },
+                    onOrganize = { push(Screen.Organize()) },
+                    onFavoriteTeams = { push(Screen.Organize(tab = 3)) },
                 )
 
                 is Screen.Organize -> OrganizeScreen(container, screen.tab)

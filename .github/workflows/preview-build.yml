@@ -1,0 +1,64 @@
+# Builds test APKs (phone and Fire TV) for main and redesign branches, so every change is
+# known to compile and can be tried before a release.
+# Download them from the run's "Artifacts" section. Preview builds install as a separate app
+# (com.coxtv.mobile.preview), so your normal CoxTV stays installed.
+name: Preview build
+
+on:
+  push:
+    branches: ['main', 'redesign-*']
+  workflow_dispatch:
+
+jobs:
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      # GitHub's Ubuntu machines come with the Android SDK; accept its licenses so Gradle can
+      # fetch the platform the app compiles against.
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Test, then build phone and Fire TV APKs
+        run: |
+          chmod +x gradlew
+          ./gradlew :core:testDebugUnitTest :mobile:assembleDebug :app:assembleDebug -Pcoxtv.preview --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CoxTV-mobile-preview
+          path: mobile/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CoxTV-firetv-preview
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+  # The Roku channel: BrighterScript checks every .brs/.xml for errors (reserved words, bad
+  # calls, missing functions) and the sideload zip is uploaded for testing.
+  roku:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Check the Roku code
+        working-directory: roku
+        run: npx --yes brighterscript@0 --project bsconfig.json --create-package false
+      - name: Package the sideload zip
+        working-directory: roku
+        run: |
+          mkdir -p out
+          zip -qr out/CoxTV-roku.zip manifest source components images fonts data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CoxTV-roku-preview
+          path: roku/out/CoxTV-roku.zip
+          if-no-files-found: error

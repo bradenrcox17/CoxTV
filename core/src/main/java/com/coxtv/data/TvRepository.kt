@@ -174,6 +174,17 @@ class TvRepository(
 
     suspend fun addRecent(channel: Channel) = settings.addRecent(channel.id)
 
+    private val stations = LocalStations(context)
+
+    /** Your local station per network, chosen by the ZIP code in settings (empty without one). */
+    val localStations: Flow<List<LocalStation>> by lazy {
+        combine(grouping, settings.zip) { g, zip -> if (zip.isBlank()) emptyList() else stations.pick(zip, g.channels) }
+            .flowOn(Dispatchers.Default)
+    }
+
+    /** "Greeneville, TN" for a ZIP code, or null when it isn't one we know. Reads a file: call off the main thread. */
+    fun placeName(zip: String): String? = stations.placeName(zip)
+
     suspend fun setHidden(channel: Channel, hide: Boolean) {
         val ids = currentGrouping().sources[channel.id]?.map { it.id } ?: listOf(channel.id)
         if (hide) settings.setHidden(listOf(channel.id), true) else settings.setHidden(ids + channel.id, false)
