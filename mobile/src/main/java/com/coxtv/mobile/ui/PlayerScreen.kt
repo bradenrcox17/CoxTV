@@ -120,12 +120,15 @@ fun PlayerScreen(
     val liveGames by repo.sports.collectAsStateWithLifecycle(emptyList())
     val cfb by repo.cfbGuide.collectAsStateWithLifecycle(null)
     val scores = remember(cfb) { scoresByGame(cfb) }
-    val game = remember(liveGames, currentId) { liveGames.firstOrNull { it.channel.id == currentId } }
+    val locals by repo.localStations.collectAsStateWithLifecycle(emptyList())
+    val guideNow by repo.nowPlaying.collectAsStateWithLifecycle(emptyMap())
+    val shown = remember(liveGames, cfb, locals, guideNow) { shownGames(liveGames, cfb, locals, guideNow) }
+    val game = remember(shown, liveGames, currentId) {
+        shown.firstOrNull { it.channel.id == currentId } ?: liveGames.firstOrNull { it.channel.id == currentId }
+    }
     // Other games, once each, leaving out the one you're watching (on any channel).
-    val otherGames = remember(liveGames, cfb, game) {
-        val watching = game?.let { gameKey(it.title) }
-        distinctGames(liveGames.filter { it.channel.id != currentId }, preferredChannels(cfb))
-            .filter { watching == null || gameKey(it.title) != watching }
+    val otherGames = remember(shown, game, currentId) {
+        shown.filter { it.channel.id != currentId && (game == null || !sameGame(it.title, game.title)) }
     }
 
     var showOverlay by remember { mutableStateOf(true) }

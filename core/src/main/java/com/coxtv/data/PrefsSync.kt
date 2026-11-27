@@ -14,7 +14,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Keeps favorites (and their order), categories, hidden channels and favorite teams the same
+ * Keeps favorites (and their order), categories, hidden channels, favorite teams and the ZIP code the same
  * on all of a person's linked devices and tv.thecoxhome.com, through the stream server.
  *
  * Each field carries the time it last changed; the newest change wins. The first time a
@@ -51,6 +51,12 @@ class PrefsSync(
             write = { v -> settings.setTeams(v.toString()) },
             merge = { server, local -> mergeTeams(server as JSONObject, local as JSONObject) },
         ),
+        // Your ZIP code follows you to every device (it picks your local channels).
+        "zip" to Field(
+            read = { settings.zip.first() },
+            write = { v -> settings.setZip(v.toString()) },
+            merge = { server, local -> if (server.toString().isNotBlank()) server else local },
+        ),
     )
 
     /** Runs while the app is open: pull now and every few minutes, push local changes. */
@@ -65,7 +71,7 @@ class PrefsSync(
     /** Re-checks the server every 5 minutes, and pushes whenever something changes here. */
     @OptIn(kotlinx.coroutines.FlowPreview::class)
     private fun localChanges(): Flow<Unit> = combine(
-        listOf(settings.categoryOrder, settings.hidden, settings.teams, repo.favoritesVersion, repo.groups,
+        listOf(settings.categoryOrder, settings.hidden, settings.teams, settings.zip, repo.favoritesVersion, repo.groups,
             ticker(5 * 60_000L)),
     ) { }.debounce(1_500)
 
@@ -161,6 +167,7 @@ class PrefsSync(
         private fun isEmpty(v: Any) = when (v) {
             is List<*> -> v.isEmpty()
             is JSONObject -> v.length() == 0 || v.keys().asSequence().all { (v.optJSONArray(it)?.length() ?: 0) == 0 }
+            is String -> v.isBlank()
             else -> false
         }
 

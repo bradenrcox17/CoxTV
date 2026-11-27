@@ -67,9 +67,10 @@ fun HomeScreen(
     val recent by repo.recentChannels.collectAsStateWithLifecycle(emptyList())
     val nowPlaying by repo.nowPlaying.collectAsStateWithLifecycle(emptyMap())
     val cats by repo.categories.collectAsStateWithLifecycle(emptyList())
+    val locals by repo.localStations.collectAsStateWithLifecycle(emptyList())
+    val games = remember(allGames, cfb, locals, nowPlaying) { shownGames(allGames, cfb, locals, nowPlaying) }
 
     val scores = remember(cfb) { scoresByGame(cfb) }
-    val games = remember(allGames, cfb) { distinctGames(allGames, preferredChannels(cfb)) }
     val favorites = remember(channels) {
         channels.orEmpty().filter { it.favorite }.sortedBy { it.favoritePosition ?: Int.MAX_VALUE }
     }

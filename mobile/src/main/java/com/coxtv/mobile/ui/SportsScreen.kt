@@ -75,7 +75,9 @@ private fun LiveSports(container: AppContainer, onPlay: (String, String) -> Unit
     val cfb by repo.cfbGuide.collectAsStateWithLifecycle(null)
     val allTeams by repo.allTeams.collectAsStateWithLifecycle(emptyMap())
     val scores = remember(cfb) { scoresByGame(cfb) }
-    val games = remember(allGames, cfb) { distinctGames(allGames, preferredChannels(cfb)) }
+    val locals by repo.localStations.collectAsStateWithLifecycle(emptyList())
+    val nowPlaying by repo.nowPlaying.collectAsStateWithLifecycle(emptyMap())
+    val games = remember(allGames, cfb, locals, nowPlaying) { shownGames(allGames, cfb, locals, nowPlaying) }
     val myTeams = remember(allTeams) { allTeams.flatMap { (sport, teams) -> teams.map { sport to it } } }
     // Your teams' games first, then by league in the usual order.
     val byLeague = remember(games) {

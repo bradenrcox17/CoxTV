@@ -1,8 +1,11 @@
 package com.coxtv.mobile.ui
 
+import com.coxtv.data.DeviceLink
+import com.coxtv.data.LocalStation
 import com.coxtv.data.SportsGame
 import com.coxtv.data.Teams
 import com.coxtv.data.TvRepository
+import com.coxtv.data.db.ProgramEntity
 
 /** "Florida St." and "Florida State" are the same school. */
 private fun normKey(name: String): String {
@@ -57,19 +60,56 @@ fun Map<String, LiveScore>.forGame(game: SportsGame): LiveScore? = gameKey(game.
 fun preferredChannels(guide: TvRepository.CfbGuide?): Set<String> =
     guide?.rows.orEmpty().mapNotNullTo(HashSet()) { it.channel?.id }
 
+/** Whether a title's team name means the same team as another's ("Broncos" = "Denver Broncos", "Florida" isn't "Florida State"). */
+private fun sameTeam(a: String, b: String): Boolean =
+    normKey(a) == normKey(b) || Teams.matches(DeviceLink.Team(Teams.key(a), a), b)
+
+/** Whether two titles are the same game, however each channel writes it. */
+fun sameGame(a: String, b: String): Boolean {
+    val x = Teams.sides(a)
+    val y = Teams.sides(b)
+    if (x.size != 2 || y.size != 2) return false
+    return (sameTeam(x[0], y[0]) && sameTeam(x[1], y[1])) || (sameTeam(x[0], y[1]) && sameTeam(x[1], y[0]))
+}
+
 /**
- * One entry per game: the same game on several channels, or titled differently, shows once, on the
- * channel the server chose for it when there is one. Keeps the incoming order (your teams first).
+ * Moves each game to your local station when that station's guide shows the same game right
+ * now (ABC/CBS/NBC/FOX games, college or pro). Regional games your station isn't carrying stay put.
+ */
+fun localizeGames(games: List<SportsGame>, locals: List<LocalStation>, nowPlaying: Map<String, ProgramEntity>): List<SportsGame> {
+    if (locals.isEmpty()) return games
+    val airing = locals.mapNotNull { s -> s.channel.epgId?.let { nowPlaying[it] }?.let { s.channel to it.title } }
+    if (airing.isEmpty()) return games
+    return games.map { g ->
+        airing.firstOrNull { (_, title) -> sameGame(title, g.title) }?.let { (ch, _) -> g.copy(channel = ch) } ?: g
+    }
+}
+
+/**
+ * One entry per game: the same game on several channels, or titled differently, shows once, on
+ * your local station or the channel the server chose when there is one. Keeps the incoming order
+ * (your teams first).
  */
 fun distinctGames(games: List<SportsGame>, preferred: Set<String>): List<SportsGame> {
-    val out = LinkedHashMap<String, SportsGame>()
+    val out = ArrayList<SportsGame>()
     for (g in games) {
-        val key = gameKey(g.title) ?: ("ch:" + g.channel.id)
-        val existing = out[key]
+        val i = out.indexOfFirst { it.channel.id == g.channel.id || sameGame(it.title, g.title) }
         when {
-            existing == null -> out[key] = g
-            existing.channel.id !in preferred && g.channel.id in preferred -> out[key] = g.copy(mine = existing.mine || g.mine)
+            i < 0 -> out += g
+            out[i].channel.id !in preferred && g.channel.id in preferred -> out[i] = g.copy(mine = out[i].mine || g.mine)
+            g.mine && !out[i].mine -> out[i] = out[i].copy(mine = true)
         }
     }
-    return out.values.toList()
+    return out
+}
+
+/** Live games as the app shows them: on your local stations where possible, each game once. */
+fun shownGames(
+    games: List<SportsGame>,
+    guide: TvRepository.CfbGuide?,
+    locals: List<LocalStation>,
+    nowPlaying: Map<String, ProgramEntity>,
+): List<SportsGame> {
+    val localIds = locals.mapTo(HashSet()) { it.channel.id }
+    return distinctGames(localizeGames(games, locals, nowPlaying), localIds + preferredChannels(guide))
 }
