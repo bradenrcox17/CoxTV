@@ -283,6 +283,14 @@ function teamSides(title as string) as object
         end if
     end for
     if c > 0 and sep.IsMatch(Mid(t, c + 1)) then t = Mid(t, c + 1)
+    ' A league before a dash ("College Football - Florida at Florida State"): the dash isn't the
+    ' matchup when an "at"/"vs" follows it and none comes before it.
+    dash = CreateObject("roRegex", "^(.*?)\s+[-" + chr(8211) + "|]\s+(.*)$", "")
+    strong = CreateObject("roRegex", "\s+(?:vs\.?|v\.?|versus|at|@)\s+", "i")
+    dm = dash.Match(t)
+    if dm.Count() = 3 then
+        if strong.IsMatch(dm[2]) and not strong.IsMatch(dm[1]) then t = dm[2]
+    end if
     parts = sep.Split(t)
     if parts.Count() < 2 then return []
     tail = CreateObject("roRegex", "\s+[-–|]\s+.*$", "")

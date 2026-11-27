@@ -17,7 +17,14 @@ sub init()
     m.pendingEdit = invalid
     m.nextTimer = m.top.findNode("nextTimer")
     m.nextTimer.observeField("fire", "openPendingEdit")
+    m.menuKeys = []
+    m.zipPlace = ""
+    m.locals = []
+    m.localsSummary = ""
+    m.zipReply = invalid
+    m.showLocalsAfter = false
     refreshMenu()
+    if regRead("zip") <> "" then requestZipInfo()
 end sub
 
 sub onParams()
@@ -32,30 +39,85 @@ sub onActive()
 end sub
 
 sub refreshMenu()
-    labels = [
-        "Enter setup code  (from tv.thecoxhome.com > Watch > Set up a TV)"
-        "Playlist (M3U) URL:   " + valueOr(m.m3u, "not set")
-        "Guide (XMLTV) URL:   " + valueOr(m.epg, "optional")
-        "Enter Xtream login instead (server, username, password)"
-        "Save and load channels"
+    items = [
+        ["code", "Enter setup code  (from tv.thecoxhome.com > Watch > Set up a TV)"]
+        ["m3u", "Playlist (M3U) URL:   " + valueOr(m.m3u, "not set")]
+        ["epg", "Guide (XMLTV) URL:   " + valueOr(m.epg, "optional")]
+        ["xtream", "Enter Xtream login instead (server, username, password)"]
+        ["save", "Save and load channels"]
     ]
     if not m.firstRun then
-        labels.Push("Categories:  choose which show in the sidebar, and their order")
-        labels.Push("Reorder favorites")
-        labels.Push("Hidden channels")
-        labels.Push("Favorite teams:  NFL, college (every NCAA sport), NBA, WNBA, MLB, NHL, soccer")
+        items.Push(["categories", "Categories:  choose which show in the sidebar, and their order"])
+        items.Push(["favorites", "Reorder favorites"])
+        items.Push(["hidden", "Hidden channels"])
+        items.Push(["teams", "Favorite teams:  NFL, college (every NCAA sport), NBA, WNBA, MLB, NHL, soccer"])
+        zip = regRead("zip")
+        if zip = "" then
+            items.Push(["zip", "Your ZIP code:  not set   (picks your local ABC, CBS, NBC, FOX...)"])
+        else
+            place = m.zipPlace
+            if place = "" then place = "not a ZIP code we recognize"
+            items.Push(["zip", "Your ZIP code:  " + zip + "   (" + place + ")"])
+            items.Push(["locals", "Your local channels:  " + m.localsSummary])
+        end if
         if regRead("deviceToken") <> "" then
             if useStreamServer() then state = "On" else state = "Off"
-            labels.Push("Play through stream server:  " + state + "   (linked as " + valueOr(regRead("deviceName"), "this Roku") + ")")
+            items.Push(["server", "Play through stream server:  " + state + "   (linked as " + valueOr(regRead("deviceName"), "this Roku") + ")"])
         end if
     end if
     root = CreateObject("roSGNode", "ContentNode")
-    for each label in labels
-        root.CreateChild("ContentNode").title = label
+    m.menuKeys = []
+    for each it in items
+        m.menuKeys.Push(it[0])
+        root.CreateChild("ContentNode").title = it[1]
     end for
     focused = m.menu.itemFocused
     m.menu.content = root
     if focused > 0 then m.menu.jumpToItem = focused
+end sub
+
+' ZIP code, its place and the local stations it picks (from the data service).
+sub requestZipInfo()
+    m.zipReply = svcCall({ type: "zipInfo" }, "onZipInfo")
+end sub
+
+sub onZipInfo(event as object)
+    if m.zipReply = invalid or not event.getRoSGNode().isSameNode(m.zipReply) then return
+    m.zipReply = invalid
+    info = event.getData()
+    m.zipPlace = ""
+    if info.place <> invalid then m.zipPlace = info.place
+    m.locals = []
+    if type(info.locals) = "roArray" then m.locals = info.locals
+    names = []
+    for each l in m.locals
+        names.Push(l.network)
+    end for
+    if names.Count() = 0 then
+        m.localsSummary = "none found within 100 miles"
+    else
+        m.localsSummary = names.Join(", ") + "   (OK for details)"
+    end if
+    refreshMenu()
+    if m.showLocalsAfter = true then
+        m.showLocalsAfter = false
+        showLocals()
+    end if
+end sub
+
+sub showLocals()
+    m.status.color = "0xA3A3A8FF"
+    if m.locals.Count() = 0 then
+        m.status.text = "No local stations within 100 miles of " + regRead("zip") + " in your playlist's local channels."
+        return
+    end if
+    lines = []
+    for each l in m.locals
+        where = l.city
+        if l.miles >= 5 then where = where + ", " + l.miles.ToStr() + " mi"
+        lines.Push(l.network + ": " + l.name + "  (" + where + ")")
+    end for
+    m.status.text = lines.Join("   " + chr(183) + "   ")
 end sub
 
 function valueOr(value as string, fallback as string) as string
@@ -64,28 +126,26 @@ function valueOr(value as string, fallback as string) as string
 end function
 
 sub onSelected()
-    i = m.menu.itemSelected
+    key = m.menuKeys[m.menu.itemSelected]
     m.status.text = ""
     m.status.color = "0xFF6B5EFF"
-    if i = 0 then
+    if key = "code" then
         editField("code", "Setup code from tv.thecoxhome.com (like K7P-2QX)", "")
-    else if i = 1 then
+    else if key = "m3u" then
         editField("m3u", "Playlist (M3U) URL", m.m3u)
-    else if i = 2 then
+    else if key = "epg" then
         editField("epg", "Guide (XMLTV) URL - optional", m.epg)
-    else if i = 3 then
+    else if key = "xtream" then
         editField("xtServer", "Xtream server, e.g. example.com:80 (http:// is optional)", m.xtServer)
-    else if i = 4 then
+    else if key = "save" then
         save()
-    else if i = 5 then
-        m.top.navigate = { action: "push", screen: "OrganizeScreen", params: { mode: "categories" } }
-    else if i = 6 then
-        m.top.navigate = { action: "push", screen: "OrganizeScreen", params: { mode: "favorites" } }
-    else if i = 7 then
-        m.top.navigate = { action: "push", screen: "OrganizeScreen", params: { mode: "hidden" } }
-    else if i = 8 then
-        m.top.navigate = { action: "push", screen: "OrganizeScreen", params: { mode: "teams" } }
-    else if i = 9 then
+    else if key = "categories" or key = "favorites" or key = "hidden" or key = "teams" then
+        m.top.navigate = { action: "push", screen: "OrganizeScreen", params: { mode: key } }
+    else if key = "zip" then
+        editField("zip", "Your ZIP code (5 digits). Picks your local stations; saved to your account so your other devices get it.", regRead("zip"))
+    else if key = "locals" then
+        showLocals()
+    else if key = "server" then
         if useStreamServer() then regWrite("useServer", "0") else regWrite("useServer", "1")
         m.status.color = "0xA3A3A8FF"
         if useStreamServer() then
@@ -153,6 +213,16 @@ sub onDialogButton()
         else if m.editing = "xtPass" then
             m.xtPass = value
             applyXtreamLogin()
+        else if m.editing = "zip" then
+            digits = CreateObject("roRegex", "[^0-9]", "").ReplaceAll(value, "")
+            if value = "" or Len(digits) = 5 then
+                m.showLocalsAfter = digits <> ""
+                m.zipReply = svcCall({ type: "setZip", zip: digits }, "onZipInfo")
+                m.status.color = "0xA3A3A8FF"
+                m.status.text = "Finding your local stations..."
+            else
+                m.status.text = "A ZIP code has 5 digits."
+            end if
         end if
         refreshMenu()
     end if
@@ -238,7 +308,7 @@ sub save()
     end if
     regWrite("m3uUrl", m.m3u)
     regWrite("epgUrl", m.epg)
-    m.top.navigate = { action: "reset", screen: "HomeScreen", load: true }
+    m.top.navigate = { action: "reset", screen: "HubScreen", params: { mode: "home" }, load: true }
 end sub
 
 ' ---------------------------------------------------------------- setup code

@@ -23,24 +23,52 @@
       <Label translation="[440,600]" width="1040" horizAlign="center" text="Press OK to try again, or Up / Down to change channel" color="0xA3A3A8FF"><Font role="font" uri="pkg:/fonts/geist_regular.ttf" size="28" /></Label>
     </Group>
 
+    <!-- Shown when you press OK (and briefly after changing channel), then fades: nothing covers
+         the video otherwise. A scorebug during games, other live games to switch to (Right),
+         and a floating card with what's on. -->
     <Group id="info" visible="false">
-      <Poster translation="[0,560]" width="1920" height="520" uri="pkg:/images/gradient.png" />
-      <Rectangle translation="[90,750]" width="220" height="124" color="0x1E1E21FF" />
-      <Label id="infoInitials" translation="[90,750]" width="220" height="124" horizAlign="center" vertAlign="center" color="0xA3A3A8FF"><Font role="font" uri="pkg:/fonts/geist_semibold.ttf" size="34" /></Label>
-      <Poster id="infoLogo" translation="[90,750]" width="220" height="124" loadDisplayMode="scaleToFit" />
-      <Label id="infoNum" translation="[90,890]" width="220" horizAlign="center" color="0xFFFFFFFF"><Font role="font" uri="pkg:/fonts/geist_mono.ttf" size="46" /></Label>
-      <Poster id="infoFav" translation="[360,742]" width="40" height="40" uri="pkg:/images/star.png" visible="false" />
-      <Label id="infoName" translation="[360,734]" width="1150" color="0xFFFFFFFF"><Font role="font" uri="pkg:/fonts/geist_bold.ttf" size="46" /></Label>
-      <Label id="infoClock" translation="[1530,740]" width="300" horizAlign="right" color="0xA3A3A8FF"><Font role="font" uri="pkg:/fonts/geist_regular.ttf" size="34" /></Label>
-      <Label id="infoTitle" translation="[360,800]" width="1470" color="0xFF8200FF"><Font role="font" uri="pkg:/fonts/geist_semibold.ttf" size="34" /></Label>
-      <Label id="infoTime" translation="[360,852]" width="360" color="0xA3A3A8FF"><Font role="font" uri="pkg:/fonts/geist_regular.ttf" size="28" /></Label>
-      <Rectangle id="infoBarBg" translation="[730,866]" width="600" height="6" color="0xFFFFFF33" />
-      <Rectangle id="infoBar" translation="[730,866]" width="0" height="6" color="0xFF8200FF" />
-      <Label id="infoLeft" translation="[1350,852]" width="300" color="0xA3A3A8FF"><Font role="font" uri="pkg:/fonts/geist_regular.ttf" size="28" /></Label>
-      <Label id="infoDesc" translation="[360,900]" width="1470" height="84" wrap="true" maxLines="2" color="0xDEDEDEFF"><Font role="font" uri="pkg:/fonts/geist_regular.ttf" size="28" /></Label>
-      <Label id="infoNext" translation="[360,988]" width="1470" color="0xA3A3A8FF"><Font role="font" uri="pkg:/fonts/geist_regular.ttf" size="28" /></Label>
-      <Label translation="[360,1030]" width="1470" color="0x86868CFF"
-             text="Up/Down: channel    Left: mini guide    OK: hide    *: favorite    Replay: previous channel"><Font role="font" uri="pkg:/fonts/geist_regular.ttf" size="24" /></Label>
+      <Group id="bug" visible="false">
+        <Poster id="bugBg" translation="[64,52]" height="104" uri="pkg:/images/panel.9.png" blendColor="0x0C0C0EE6" />
+        <Poster id="bugDiscA" translation="[80,64]" width="80" height="80" uri="pkg:/images/disc.png" blendColor="0x232327FF" />
+        <Poster id="bugRingA" translation="[80,64]" width="80" height="80" uri="pkg:/images/ring.png" />
+        <Poster id="bugLogoA" translation="[94,78]" width="52" height="52" loadDisplayMode="scaleToFit" />
+        <Label id="bugAbbrA" translation="[80,64]" width="80" height="80" horizAlign="center" vertAlign="center" color="0xEDEDEDFF"><Font role="font" uri="pkg:/fonts/geist_black.ttf" size="22" /></Label>
+        <Label id="bugScore" translation="[176,64]" width="150" height="80" horizAlign="center" vertAlign="center" color="0xFFFFFFFF"><Font role="font" uri="pkg:/fonts/geist_mono.ttf" size="40" /></Label>
+        <Poster id="bugDiscB" translation="[342,64]" width="80" height="80" uri="pkg:/images/disc.png" blendColor="0x232327FF" />
+        <Poster id="bugRingB" translation="[342,64]" width="80" height="80" uri="pkg:/images/ring.png" />
+        <Poster id="bugLogoB" translation="[356,78]" width="52" height="52" loadDisplayMode="scaleToFit" />
+        <Label id="bugAbbrB" translation="[342,64]" width="80" height="80" horizAlign="center" vertAlign="center" color="0xEDEDEDFF"><Font role="font" uri="pkg:/fonts/geist_black.ttf" size="22" /></Label>
+        <Label id="bugStatus" translation="[446,70]" width="320" color="0xFFFFFFFF"><Font role="font" uri="pkg:/fonts/geist_bold.ttf" size="28" /></Label>
+        <Label id="bugChannel" translation="[446,108]" width="320" color="0xA3A3A8FF"><Font role="font" uri="pkg:/fonts/geist_regular.ttf" size="24" /></Label>
+      </Group>
+
+      <Group id="others" visible="false">
+        <Poster translation="[64,664]" width="300" height="72" uri="pkg:/images/pill.9.png" blendColor="0x0C0C0EE6" />
+        <Label id="othersLabel" translation="[64,664]" width="300" height="72" horizAlign="center" vertAlign="center" text="Other live games  &#9656;" color="0xFFFFFFFF"><Font role="font" uri="pkg:/fonts/geist_bold.ttf" size="26" /></Label>
+        <RowList id="othersList" translation="[380,660]" itemComponentName="GameChip" itemSize="[1476,80]" numRows="1"
+                 rowItemSize="[[330,80]]" rowItemSpacing="[[14,0]]" showRowLabel="[false]" drawFocusFeedback="false"
+                 rowFocusAnimationStyle="floatingFocus" />
+      </Group>
+
+      <Poster translation="[64,760]" width="1792" height="262" uri="pkg:/images/panel.9.png" blendColor="0x0C0C0EE6" />
+      <Poster translation="[96,792]" width="224" height="128" uri="pkg:/images/tile.9.png" blendColor="0x2A2A2EFF" />
+      <Label id="infoInitials" translation="[96,792]" width="224" height="128" horizAlign="center" vertAlign="center" color="0xA3A3A8FF"><Font role="font" uri="pkg:/fonts/geist_semibold.ttf" size="34" /></Label>
+      <Poster id="infoLogo" translation="[106,800]" width="204" height="112" loadDisplayMode="scaleToFit" />
+      <Label id="infoNum" translation="[96,930]" width="224" horizAlign="center" color="0xA3A3A8FF"><Font role="font" uri="pkg:/fonts/geist_mono.ttf" size="34" /></Label>
+      <Poster translation="[352,792]" width="112" height="40" uri="pkg:/images/pill.9.png" blendColor="0xE5383BFF" />
+      <Label translation="[352,792]" width="112" height="40" horizAlign="center" vertAlign="center" text="LIVE" color="0xFFFFFFFF"><Font role="font" uri="pkg:/fonts/geist_bold.ttf" size="22" /></Label>
+      <Poster id="infoFav" translation="[480,794]" width="36" height="36" uri="pkg:/images/star.png" blendColor="0xFF8200FF" visible="false" />
+      <Label id="infoName" translation="[480,794]" width="1040" color="0xA3A3A8FF"><Font role="font" uri="pkg:/fonts/geist_semibold.ttf" size="28" /></Label>
+      <Label id="infoClock" translation="[1520,794]" width="300" horizAlign="right" color="0xA3A3A8FF"><Font role="font" uri="pkg:/fonts/geist_mono.ttf" size="28" /></Label>
+      <Label id="infoTitle" translation="[352,844]" width="1470" color="0xFFFFFFFF"><Font role="font" uri="pkg:/fonts/geist_bold.ttf" size="46" /></Label>
+      <Label id="infoTime" translation="[352,912]" width="340" color="0xA3A3A8FF"><Font role="font" uri="pkg:/fonts/geist_regular.ttf" size="26" /></Label>
+      <Rectangle id="infoBarBg" translation="[700,925]" width="800" height="6" color="0xFFFFFF33" />
+      <Rectangle id="infoBar" translation="[700,925]" width="0" height="6" color="0xFF8200FF" />
+      <Label id="infoLeft" translation="[1520,912]" width="300" horizAlign="right" color="0xA3A3A8FF"><Font role="font" uri="pkg:/fonts/geist_regular.ttf" size="26" /></Label>
+      <Label id="infoDesc" translation="[352,958]" width="1470" maxLines="1" color="0xC8C8CFFF"><Font role="font" uri="pkg:/fonts/geist_regular.ttf" size="26" /></Label>
+      <Label id="infoNext" translation="[352,958]" width="1470" color="0xA3A3A8FF" visible="false"><Font role="font" uri="pkg:/fonts/geist_regular.ttf" size="26" /></Label>
+      <Label id="infoHint" translation="[64,1032]" width="1792" color="0x8A8A90FF"
+             text="Up/Down: channel    Right: other live games    Left: mini guide    *: favorite    OK: hide"><Font role="font" uri="pkg:/fonts/geist_regular.ttf" size="22" /></Label>
     </Group>
 
     <!-- The same game is already streaming on another channel: join it, or watch this one. -->
@@ -73,5 +101,6 @@
     <Timer id="sameTimer" duration="2.5" repeat="false" />
     <Timer id="sameNoticeTimer" duration="6" repeat="false" />
     <Timer id="clockTimer" duration="15" repeat="true" />
+    <Timer id="gamesTimer" duration="60" repeat="true" />
   </children>
 </component>

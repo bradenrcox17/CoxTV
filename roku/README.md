@@ -21,10 +21,13 @@ BrightScript/SceneGraph port of the CoxTV Fire TV app (M3U + XMLTV).
 
 | Where | Key | Action |
 |---|---|---|
-| Home | Left / Right | Move between categories and channels |
-| Home | * | Toggle favorite |
+| Home / Sports | Arrows, OK | Move through the rows of cards; OK watches |
+| Home / Sports | Up on the first row | Top bar: Home, Guide, Sports, Channels, Search, Settings |
+| Channels | Left / Right | Move between categories and channels |
+| Channels | * | Toggle favorite |
 | Player | Up / Down | Channel up / down |
-| Player | OK | Show / hide info |
+| Player | OK | Show / hide info (nothing covers the video otherwise) |
+| Player | Right (info showing) | Other live games: Left/Right to pick, OK to switch |
 | Player | Left | Mini guide (OK tunes, * favorites, Back closes) |
 | Player | Replay | Previous channel |
 | Guide | Arrows | Move; Left/Right walk programmes and scroll time |
@@ -45,7 +48,11 @@ BrightScript/SceneGraph port of the CoxTV Fire TV app (M3U + XMLTV).
   saved copy is over 12 hours old, and the guide every 4 hours.
 - Channel lists load a page at a time (first 200 rows immediately). "All Channels" shows the first
   5,000 channels; every channel is reachable through its category.
-- Channel logos are only shown in the player (not in lists, guide or search) to keep big lists fast.
+- Channel logos are shown on Home / Sports cards and in the player (not in the long channel lists, guide
+  or search) to keep big lists fast. Team logos and colors come from ESPN's public team lists, downloaded
+  once a week per league and kept in `cachefs:`.
+- Settings > Your ZIP code picks your local stations (nearest per network within 100 miles, from the
+  playlist's LOCAL groups) using `data/zips.csv` and `data/cities.csv`; it syncs with your other devices.
 - Search matches shows airing now and channel names, ignoring case, spaces and punctuation
   ("whitesox" finds "White Sox"). It scans with native string search, so specific queries take a
   few milliseconds even across 20,000 channels.

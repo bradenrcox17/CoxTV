@@ -10,5 +10,6 @@
   <script type="text/brightscript" uri="pkg:/components/common/Parsers.brs" />
   <script type="text/brightscript" uri="pkg:/components/common/Groups.brs" />
   <script type="text/brightscript" uri="ServerData.brs" />
+  <script type="text/brightscript" uri="HomeData.brs" />
   <script type="text/brightscript" uri="pkg:/components/common/Utils.brs" />
 </component>

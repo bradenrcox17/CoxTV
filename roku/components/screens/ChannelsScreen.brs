@@ -21,6 +21,7 @@ sub init()
     m.nowTimer.observeField("fire", "refreshNow")
     m.clockTimer.observeField("fire", "updateClock")
     m.top.observeField("active", "onActive")
+    m.top.observeField("params", "onParams")
     m.top.observeField("closed", "onClosed")
 
     svc = m.global.bus
@@ -32,6 +33,7 @@ sub init()
     svc.observeFieldScoped("prefsVersion", "onPrefsChanged") ' settings synced from another device
 
     m.sideKeys = []
+    m.wantCat = invalid
     m.current = invalid
     m.pendingCat = invalid
     m.focusKey = ""
@@ -46,6 +48,20 @@ sub init()
     onState()
     m.nowTimer.control = "start"
     m.clockTimer.control = "start"
+end sub
+
+' Opened on a category (Home > Categories, Sports > College Football guide): show it with the
+' channel list focused.
+sub onParams()
+    p = m.top.params
+    if p = invalid or p.category = invalid or p.category = "" then return
+    m.wantCat = p.category
+    if m.global.bus.playlistState <> "ready" then return ' onState opens it once channels load
+    for i = 0 to m.sideKeys.Count() - 1
+        if m.sideKeys[i] = p.category then m.side.jumpToItem = i
+    end for
+    m.focusListAfterLoad = true
+    loadCategory(p.category)
 end sub
 
 sub onActive()
@@ -151,7 +167,9 @@ sub onState()
             ' First load: last category watched, else Favorites if any, else All.
             last = regRead("lastCategory")
             hasFavs = favKeys().Count() > 0
-            if last <> "" and hasGroup(last) and (last <> "__fav__" or hasFavs) then
+            if m.wantCat <> invalid then
+                start = m.wantCat
+            else if last <> "" and hasGroup(last) and (last <> "__fav__" or hasFavs) then
                 start = last
             else if hasFavs and hasGroup("__fav__") then
                 start = "__fav__"

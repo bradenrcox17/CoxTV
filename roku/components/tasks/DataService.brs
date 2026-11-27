@@ -107,6 +107,23 @@ sub handleRequest(req as dynamic)
             if got <> invalid and type(got.sports) = "roArray" then m.teamCatalog = got.sports
         end if
         result = { sports: m.teamCatalog }
+    else if t = "home" then
+        result = homeData()
+    else if t = "sports" then
+        result = sportsData()
+    else if t = "games" then
+        result = { games: gameCards() }
+    else if t = "zipInfo" then
+        result = zipInfo()
+    else if t = "setZip" then
+        zip = ""
+        if req.zip <> invalid then zip = req.zip.Trim()
+        regWrite("zip", zip)
+        m.locals = invalid
+        m.sportsCache = invalid
+        result = zipInfo()
+        m.lastSyncCheck = 0
+        maybeSyncPrefs() ' share it with the other devices now
     else if t = "syncNow" then
         m.cfbUntil = 0
         syncPrefs()
@@ -1270,10 +1287,15 @@ sub maybeSyncPrefs()
     if now - m.lastSyncCheck < 20 then return
     m.lastSyncCheck = now
     if regRead("deviceToken") = "" or m.pl.names.Count() = 0 then return
-    snap = regRead("favorites") + "|" + regRead("hidden") + "|" + regRead("categories") + "|" + regRead("teams")
+    snap = syncSnapshotText()
     if snap <> m.syncSnapshot or now - m.lastSync >= 300 then
         syncPrefs()
         m.lastSync = now
-        m.syncSnapshot = regRead("favorites") + "|" + regRead("hidden") + "|" + regRead("categories") + "|" + regRead("teams")
+        m.syncSnapshot = syncSnapshotText()
     end if
 end sub
+
+' Everything settings sync shares, so a change to any of it is pushed right away.
+function syncSnapshotText() as string
+    return regRead("favorites") + "|" + regRead("hidden") + "|" + regRead("categories") + "|" + regRead("teams") + "|" + regRead("zip")
+end function
