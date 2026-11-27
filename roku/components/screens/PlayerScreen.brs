@@ -43,10 +43,11 @@ sub init()
     m.bugScore = m.top.findNode("bugScore")
     m.bugStatus = m.top.findNode("bugStatus")
     m.bugChannel = m.top.findNode("bugChannel")
-    m.others = m.top.findNode("others")
-    m.othersList = m.top.findNode("othersList")
+    m.controls = m.top.findNode("controls")
     m.gamesTimer = m.top.findNode("gamesTimer")
-    m.othersList.observeField("rowItemSelected", "onOtherSelected")
+    m.controls.observeField("rowItemSelected", "onControlSelected")
+    m.controls.observeField("rowItemFocused", "onControlMoved")
+    m.otherCards = []
     m.gamesTimer.observeField("fire", "requestGames")
     m.games = []
     m.gamesReply = invalid
@@ -403,8 +404,12 @@ end sub
 
 ' ---------------------------------------------------------------- overlay
 
+' The overlay, with focus on its buttons (or where you were). Hides after 8 seconds without a key.
 sub showInfo()
+    wasVisible = m.info.visible
     m.info.visible = true
+    buildControls(not wasVisible)
+    if not m.mini.visible and not m.samePrompt.visible then m.controls.setFocus(true)
     m.infoTimer.control = "stop"
     m.infoTimer.control = "start"
 end sub
@@ -412,7 +417,100 @@ end sub
 sub hideInfo()
     m.info.visible = false
     m.infoTimer.control = "stop"
-    if m.othersList.isInFocusChain() then m.top.setFocus(true)
+    if m.controls.isInFocusChain() then m.top.setFocus(true)
+end sub
+
+' Moving around the controls keeps the overlay up.
+sub onControlMoved()
+    if not m.info.visible then return
+    m.infoTimer.control = "stop"
+    m.infoTimer.control = "start"
+end sub
+
+' "Other live games" (when any are on) and the buttons. [fresh]: focus the first button;
+' otherwise keep your place.
+sub buildControls(fresh as boolean)
+    keep = m.controls.rowItemFocused
+    root = CreateObject("roSGNode", "ContentNode")
+    sizes = []
+    heights = []
+    labels = []
+    if m.otherCards.Count() > 0 then
+        row = root.CreateChild("ContentNode")
+        row.title = "Other live games"
+        for each g in m.otherCards
+            n = row.CreateChild("ContentNode")
+            n.addFields({ kind: "game", teams: [], score: "", status: "", chName: "", row: [] })
+            n.title = g.title
+            for each f in ["teams", "score", "status", "chName", "row"]
+                if g[f] <> invalid then n.setField(f, g[f])
+            end for
+        end for
+        sizes.Push([330, 80])
+        heights.Push(140)
+        labels.Push(true)
+    end if
+    buttons = root.CreateChild("ContentNode")
+    btns = []
+    if m.errorBox.visible then btns.Push(["retry", "Try again"])
+    btns.Push(["channels", "Channels"])
+    btns.Push(["guide", "TV Guide"])
+    isFav = m.channel <> invalid and m.channel.starRating >= 100
+    if isFav then btns.Push(["fav", "Favorited"]) else btns.Push(["fav", "Favorite"])
+    if m.prevIndex >= 0 then btns.Push(["prev", "Previous channel"])
+    for each b in btns
+        n = buttons.CreateChild("ContentNode")
+        n.addFields({ kind: "button", key: b[0] })
+        n.title = b[1]
+    end for
+    sizes.Push([240, 64])
+    heights.Push(84)
+    labels.Push(false)
+    m.controls.showRowLabel = labels
+    m.controls.rowItemSize = sizes
+    m.controls.rowHeights = heights
+    ' Bottom row sits just above the info card.
+    total = 0
+    for each h in heights
+        total = total + h
+    end for
+    m.controls.translation = [64, 748 - total]
+    m.controls.content = root
+    last = root.getChildCount() - 1
+    if fresh or type(keep) <> "roArray" or keep.Count() < 2 or keep[0] > last then
+        m.controls.jumpToRowItem = [last, 0]
+    else
+        c = keep[1]
+        n = root.getChild(keep[0]).getChildCount()
+        if c >= n then c = n - 1
+        m.controls.jumpToRowItem = [keep[0], c]
+    end if
+end sub
+
+sub onControlSelected()
+    sel = m.controls.rowItemSelected
+    if type(sel) <> "roArray" or sel.Count() < 2 or m.controls.content = invalid then return
+    item = m.controls.content.getChild(sel[0]).getChild(sel[1])
+    if item = invalid then return
+    if item.kind = "game" then
+        switchToGame(item)
+        return
+    end if
+    key = item.key
+    if key = "retry" then
+        retryNow()
+        showInfo()
+    else if key = "channels" then
+        openMini()
+    else if key = "guide" then
+        hideInfo()
+        m.top.navigate = { action: "push", screen: "GuideScreen", params: { category: m.category } }
+    else if key = "fav" then
+        toggleFav(m.channel)
+        buildControls(false)
+    else if key = "prev" then
+        if m.prevIndex >= 0 then tune(m.prevIndex, true)
+    end if
 end sub
 
 sub onClockTick()
@@ -519,10 +617,11 @@ sub toggleFav(ch as dynamic)
     end if
     if m.channel <> invalid and ch.isSameNode(m.channel) then
         setFavVisual(isFav)
-        if not m.mini.visible then showInfo()
     end if
 end sub
 
+' While watching, nothing but OK (or any arrow) opens the overlay; everything else is a button
+' on it. Up/Down no longer change channel.
 function onKeyEvent(key as string, press as boolean) as boolean
     if not press then return false
 
@@ -531,63 +630,37 @@ function onKeyEvent(key as string, press as boolean) as boolean
         return true
     end if
 
-    ' In "Other live games": OK switches (handled by the row); anything that leaves the row
-    ' returns to the video with the overlay up.
-    if m.othersList.isInFocusChain() then
-        if key = "back" or key = "left" or key = "up" or key = "down" then
-            m.top.setFocus(true)
-            showInfo()
-            return true
-        end if
-        return false
-    end if
-
     if m.mini.visible then
-        if key = "back" or key = "right" or key = "left" then
-            closeMini()
-        else if key = "options" then
-            toggleFav(m.content.getChild(m.miniList.itemFocused))
-        end if
+        if key = "back" or key = "right" or key = "left" then closeMini()
         return true
     end if
 
-    if key = "up" or key = "channelup" then
-        tune(m.index + 1, false)
-    else if key = "down" or key = "channeldown" then
-        tune(m.index - 1, false)
-    else if key = "OK" then
-        if m.errorBox.visible then
-            retryNow()
-        else if m.info.visible then
-            hideInfo()
-        else
-            showInfo()
-        end if
-    else if key = "left" then
-        openMini()
-    else if key = "right" and m.info.visible and m.others.visible then
-        m.infoTimer.control = "stop" ' stays up while you pick
-        m.othersList.setFocus(true)
-    else if key = "right" or key = "info" then
-        showInfo()
-    else if key = "options" then
-        toggleFav(m.channel)
-    else if key = "replay" then
-        if m.prevIndex >= 0 then tune(m.prevIndex, true)
-    else if key = "play" then
+    if key = "play" then
         if m.video.state = "paused" then
             m.video.control = "resume"
         else if m.video.state = "playing" then
             m.video.control = "pause"
         end if
-    else if key = "back" then
-        if m.info.visible then
-            hideInfo()
-            return true
-        end if
-        return false
+        return true
     end if
-    return true
+
+    if m.info.visible then
+        if key = "back" then
+            hideInfo()
+        else
+            ' A key the controls didn't use (Up on the top row, Left on the first item...).
+            if not m.controls.isInFocusChain() then m.controls.setFocus(true)
+            onControlMoved()
+        end if
+        return true
+    end if
+
+    if key = "back" then return false ' leaves the player
+    if key = "OK" or key = "up" or key = "down" or key = "left" or key = "right" or key = "info" or key = "options" then
+        showInfo()
+        return true
+    end if
+    return false
 end function
 
 ' ---------------------------------------------------------------- same game elsewhere
@@ -775,26 +848,13 @@ sub updateGameUi()
     else
         m.bug.visible = false
     end if
-    root = CreateObject("roSGNode", "ContentNode")
-    row = root.CreateChild("ContentNode")
+    others = []
     for each g in m.games
         isCurrent = current <> invalid and (g.title = current.title)
-        if type(g.row) = "roArray" and g.row.Count() > 0 and g.row[0] <> m.channel.id and not isCurrent then
-            n = row.CreateChild("ContentNode")
-            n.addFields({ teams: [], score: "", status: "", chName: "", row: [] })
-            n.title = g.title
-            for each f in ["teams", "score", "status", "chName", "row"]
-                if g[f] <> invalid then n.setField(f, g[f])
-            end for
-        end if
+        if type(g.row) = "roArray" and g.row.Count() > 0 and g.row[0] <> m.channel.id and not isCurrent then others.Push(g)
     end for
-    focusedHere = m.othersList.isInFocusChain()
-    m.others.visible = row.getChildCount() > 0
-    if m.others.visible then
-        m.othersList.content = root
-    else if focusedHere then
-        m.top.setFocus(true)
-    end if
+    m.otherCards = others
+    if m.info.visible then buildControls(false)
 end sub
 
 sub setBugSlot(w as string, t as object)
@@ -807,12 +867,8 @@ sub setBugSlot(w as string, t as object)
     abbr.visible = t.l = ""
 end sub
 
-' Switch to the picked game (adding its channel to the up/down list when it isn't in it).
-sub onOtherSelected()
-    sel = m.othersList.rowItemSelected
-    if type(sel) <> "roArray" or sel.Count() < 2 or m.othersList.content = invalid then return
-    card = m.othersList.content.getChild(sel[0]).getChild(sel[1])
-    m.top.setFocus(true)
+' Switch to the picked game (adding its channel to the channel list when it isn't in it).
+sub switchToGame(card as object)
     if card = invalid or type(card.row) <> "roArray" or card.row.Count() = 0 or m.content = invalid then return
     key = card.row[0]
     for i = 0 to m.content.getChildCount() - 1

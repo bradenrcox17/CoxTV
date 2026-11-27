@@ -25,11 +25,10 @@ BrightScript/SceneGraph port of the CoxTV Fire TV app (M3U + XMLTV).
 | Home / Sports | Up on the first row | Top bar: Home, Guide, Sports, Channels, Search, Settings |
 | Channels | Left / Right | Move between categories and channels |
 | Channels | * | Toggle favorite |
-| Player | Up / Down | Channel up / down |
-| Player | OK | Show / hide info (nothing covers the video otherwise) |
-| Player | Right (info showing) | Other live games: Left/Right to pick, OK to switch |
-| Player | Left | Mini guide (OK tunes, * favorites, Back closes) |
-| Player | Replay | Previous channel |
+| Player | OK (or any arrow) | Show the overlay: Other live games and the buttons (Channels, TV Guide, Favorite, Previous channel, Try again) |
+| Player overlay | Arrows, OK | Move between Other live games and the buttons; OK picks |
+| Player overlay | Back | Hide the overlay (Back again leaves the player) |
+| Player | Play/Pause | Pause / resume |
 | Guide | Arrows | Move; Left/Right walk programmes and scroll time |
 | Guide | Rewind / Fast-fwd | Page up / down |
 | Guide | Replay | Jump back to now |

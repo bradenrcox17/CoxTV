@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A game in the player's "Other live games" row: both teams' logos, the score (or league)
-     and the channel. Same fields as a HomeCard game. -->
+<!-- An item in the player's controls: a game in "Other live games" (both teams' logos, the
+     score or league, the channel), or a button (kind = "button": just its label). -->
 <component name="GameChip" extends="Group">
   <interface>
     <field id="itemContent" type="node" onChange="render" />
