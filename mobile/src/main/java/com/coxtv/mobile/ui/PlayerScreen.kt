@@ -9,6 +9,14 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.sp
+import com.coxtv.data.SportsGame
+import com.coxtv.data.Teams
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -49,10 +57,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
@@ -70,7 +76,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import coil3.compose.AsyncImage
 import com.coxtv.AppContainer
 import com.coxtv.data.Categories
 import com.coxtv.data.CategoryExtras
@@ -112,6 +117,11 @@ fun PlayerScreen(
     }
     var currentId by remember { mutableStateOf(channelId) }
     val current = remember(allChannels, currentId) { allChannels?.firstOrNull { it.id == currentId } }
+    val liveGames by repo.sports.collectAsStateWithLifecycle(emptyList())
+    val cfb by repo.cfbGuide.collectAsStateWithLifecycle(null)
+    val scores = remember(cfb) { scoresByChannel(cfb) }
+    val game = remember(liveGames, currentId) { liveGames.firstOrNull { it.channel.id == currentId } }
+    val otherGames = remember(liveGames, currentId) { liveGames.filter { it.channel.id != currentId } }
 
     var showOverlay by remember { mutableStateOf(true) }
     var overlayNonce by remember { mutableIntStateOf(0) }
@@ -219,6 +229,15 @@ fun PlayerScreen(
         flashOverlay()
     }
 
+    fun switchTo(id: String) {
+        if (id != currentId) {
+            retries = 0
+            error = null
+        }
+        currentId = id
+        flashOverlay()
+    }
+
     // The id may be a folded copy (e.g. last watched before copies were combined).
     LaunchedEffect(channelId) {
         val shown = repo.shownId(channelId)
@@ -270,7 +289,7 @@ fun PlayerScreen(
 
     LaunchedEffect(showOverlay, overlayNonce) {
         if (showOverlay) {
-            delay(4_000)
+            delay(5_000)
             showOverlay = false
         }
     }
@@ -334,7 +353,13 @@ fun PlayerScreen(
             AnimatedVisibility(visible = showOverlay && current != null, enter = fadeIn(), exit = fadeOut()) {
                 current?.let { ch ->
                     Overlay(
+                        container = container,
                         channel = ch,
+                        game = game,
+                        score = scores[ch.id],
+                        otherGames = otherGames,
+                        scores = scores,
+                        onSwitch = { id -> switchTo(id) },
                         programs = nowNext,
                         now = now,
                         fmt = fmt,
@@ -354,9 +379,22 @@ fun PlayerScreen(
     }
 }
 
+/** Translucent panel behind the overlay's cards, pills and scorebug. */
+private val Glass = Color(0xE60C0C0E)
+
+/**
+ * Shown when you tap the video (and briefly after changing channel), then fades: the scorebug
+ * for a game, the other live games to switch to, and a floating card with what's on.
+ */
 @Composable
 private fun Overlay(
+    container: AppContainer,
     channel: Channel,
+    game: SportsGame?,
+    score: LiveScore?,
+    otherGames: List<SportsGame>,
+    scores: Map<String, LiveScore>,
+    onSwitch: (String) -> Unit,
     programs: List<ProgramEntity>,
     now: Long,
     fmt: TimeFormatter,
@@ -369,27 +407,15 @@ private fun Overlay(
 ) {
     val current = programs.firstOrNull { now in it.startMs until it.endMs }
     val next = programs.firstOrNull { it.startMs >= (current?.endMs ?: now) }
-    Box(Modifier.fillMaxSize()) {
-        // Top bar
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .align(Alignment.TopCenter)
-                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.8f), Color.Transparent)))
-                .safeDrawingPadding()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White) }
-            Text(
-                "${channel.number}  ${channel.name}",
-                style = MaterialTheme.typography.titleMedium,
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            IconButton(onClick = onFavorite) {
+    val sides = remember(game?.title) { game?.let { Teams.sides(it.title) }.orEmpty() }
+    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        // Top: back, the scorebug during a game, favorite and picture-in-picture.
+        Row(Modifier.fillMaxWidth().align(Alignment.TopCenter), verticalAlignment = Alignment.CenterVertically) {
+            RoundButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White) }
+            Spacer(Modifier.width(10.dp))
+            if (game != null && sides.size == 2) Scorebug(container, game, sides, score)
+            Spacer(Modifier.weight(1f))
+            RoundButton(onFavorite) {
                 Icon(
                     if (channel.favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                     contentDescription = "Favorite",
@@ -397,61 +423,114 @@ private fun Overlay(
                 )
             }
             if (pipSupported) {
-                IconButton(onClick = onPip) { Icon(PipIcon, contentDescription = "Picture in picture", tint = Color.White) }
+                Spacer(Modifier.width(10.dp))
+                RoundButton(onPip) { Icon(PipIcon, contentDescription = "Picture in picture", tint = Color.White) }
             }
         }
 
         // Channel up/down on the right edge
-        Column(
-            Modifier.align(Alignment.CenterEnd).safeDrawingPadding().padding(end = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
+        Column(Modifier.align(Alignment.CenterEnd), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             RoundButton(onUp) { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Channel up", tint = Color.White) }
             RoundButton(onDown) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Channel down", tint = Color.White) }
         }
 
-        // Now / next
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .align(Alignment.BottomCenter)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))))
-                .safeDrawingPadding()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (!channel.logo.isNullOrBlank()) {
-                AsyncImage(
-                    model = channel.logo,
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(width = 96.dp, height = 56.dp).clip(RoundedCornerShape(6.dp)),
-                )
-                Spacer(Modifier.width(16.dp))
-            }
-            Column(Modifier.weight(1f)) {
-                if (current != null) {
-                    Text(current.title, style = MaterialTheme.typography.titleLarge, color = CoxColors.Accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(fmt.range(current.startMs, current.endMs), color = CoxColors.TextDim, style = MaterialTheme.typography.bodySmall)
-                        Spacer(Modifier.width(10.dp))
-                        LinearProgressIndicator(
-                            progress = { ((now - current.startMs).toFloat() / (current.endMs - current.startMs).coerceAtLeast(1)).coerceIn(0f, 1f) },
-                            modifier = Modifier.width(160.dp).height(3.dp),
-                            drawStopIndicator = {}, trackColor = com.coxtv.mobile.ui.theme.CoxColors.PanelHi,
+        // Bottom: other live games, then the info card.
+        Column(Modifier.fillMaxWidth().align(Alignment.BottomCenter), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (otherGames.isNotEmpty()) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item(key = "label") {
+                        Text(
+                            "Other live games",
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clip(RoundedCornerShape(50)).background(Glass).padding(horizontal = 14.dp, vertical = 12.dp),
                         )
-                        Spacer(Modifier.width(10.dp))
-                        Text(minutesLeft(current.endMs, now), color = CoxColors.TextDim, style = MaterialTheme.typography.bodySmall)
                     }
-                } else {
-                    Text("No program information", color = CoxColors.TextDim)
+                    items(otherGames, key = { it.channel.id }) { g ->
+                        OtherGameChip(container, g, scores[g.channel.id]) { onSwitch(g.channel.id) }
+                    }
                 }
-                next?.let {
-                    Text("Next  ${fmt.time(it.startMs)}  ${it.title}", color = CoxColors.TextDim, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Spacer(Modifier.height(2.dp))
-                Text("Swipe up/down to change channel  •  Tap to hide", color = CoxColors.TextDim.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall)
             }
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Glass).padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ChannelLogo(channel, 88.dp, 52.dp)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        LiveBadge()
+                        Spacer(Modifier.width(8.dp))
+                        Text("${channel.number} · ${channel.name}", color = CoxColors.TextDim, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (current != null) {
+                        Text(current.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(fmt.time(current.startMs), color = CoxColors.TextDim, style = MaterialTheme.typography.bodySmall)
+                            Spacer(Modifier.width(8.dp))
+                            LinearProgressIndicator(
+                                progress = { ((now - current.startMs).toFloat() / (current.endMs - current.startMs).coerceAtLeast(1)).coerceIn(0f, 1f) },
+                                modifier = Modifier.weight(1f).height(4.dp),
+                                color = CoxColors.Accent,
+                                drawStopIndicator = {}, trackColor = CoxColors.PanelHi,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(fmt.time(current.endMs), color = CoxColors.TextDim, style = MaterialTheme.typography.bodySmall)
+                        }
+                    } else {
+                        Text(channel.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("No program information", color = CoxColors.TextDim)
+                    }
+                    val nextText = next?.let { "Next  ${fmt.time(it.startMs)}  ${it.title}" }
+                    Text(
+                        listOfNotNull(current?.let { minutesLeft(it.endMs, now) }, nextText).joinToString("  ·  "),
+                        color = CoxColors.TextDim, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    Text("Swipe up/down to change channel  •  Tap to hide", color = CoxColors.TextDim.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+    }
+}
+
+/** Both teams' logos, the score and clock (when known) and the channel. */
+@Composable
+private fun Scorebug(container: AppContainer, game: SportsGame, sides: List<String>, score: LiveScore?) {
+    Row(
+        Modifier.clip(RoundedCornerShape(18.dp)).background(Glass).padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        TeamSlot(container, game.league, sides[0], 40.dp)
+        Text(
+            score?.score?.ifBlank { null } ?: "vs",
+            color = Color.White, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, fontSize = 20.sp,
+        )
+        TeamSlot(container, game.league, sides[1], 40.dp)
+        Column {
+            Text(score?.status?.ifBlank { null } ?: game.league, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
+            Text(game.channel.name, color = CoxColors.TextDim, fontSize = 11.sp, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun OtherGameChip(container: AppContainer, game: SportsGame, score: LiveScore?, onClick: () -> Unit) {
+    val sides = remember(game.title) { Teams.sides(game.title) }
+    Row(
+        Modifier.clip(RoundedCornerShape(50)).background(Glass).clickable(onClick = onClick)
+            .padding(start = 6.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (sides.size == 2) {
+            TeamSlot(container, game.league, sides[0], 34.dp)
+            TeamSlot(container, game.league, sides[1], 34.dp, Modifier.offset(x = (-8).dp))
+        } else {
+            ChannelLogo(game.channel, 48.dp, 30.dp, Modifier.padding(end = 8.dp))
+        }
+        Column {
+            Text(score?.score?.ifBlank { null } ?: game.league, color = Color.White, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, fontSize = 14.sp, maxLines = 1)
+            Text(game.channel.name, color = CoxColors.TextDim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(110.dp))
         }
     }
 }
@@ -459,7 +538,7 @@ private fun Overlay(
 @Composable
 private fun RoundButton(onClick: () -> Unit, content: @Composable () -> Unit) {
     Box(
-        Modifier.size(52.dp).clip(RoundedCornerShape(26.dp)).background(Color.Black.copy(alpha = 0.55f)),
+        Modifier.size(52.dp).clip(RoundedCornerShape(26.dp)).background(Glass),
         contentAlignment = Alignment.Center,
     ) {
         IconButton(onClick = onClick) { content() }

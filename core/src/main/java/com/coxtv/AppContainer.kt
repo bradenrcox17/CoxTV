@@ -8,6 +8,7 @@ import com.coxtv.data.DeviceLink
 import com.coxtv.data.PrefsSync
 import com.coxtv.data.SettingsStore
 import com.coxtv.data.SetupCodes
+import com.coxtv.data.TeamLogos
 import com.coxtv.data.TvRepository
 import com.coxtv.data.db.AppDatabase
 import com.coxtv.data.remote.Http
@@ -42,6 +43,7 @@ class AppContainer(private val context: Context, private val appInfo: AppInfo) {
     val repository = TvRepository(context, database, settings, Http.client, link)
     val sync = PrefsSync(settings, repository, link)
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val teamLogos = TeamLogos(context, Http.client)
     val updates = UpdateManager(context, Http.client, appInfo, appScope)
 
     /** This app as the stream server should list it (named after the device, e.g. "Living Room"). */
