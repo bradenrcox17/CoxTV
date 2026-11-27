@@ -38,6 +38,21 @@ end function
 ' Each league's list is downloaded once a week and kept in cachefs as a small index.
 function findTeam(league as string, side as string) as dynamic
     if side = "" then return invalid
+    ' Remembered per league and name (each card asks again on every refresh). A league whose
+    ' list isn't loaded yet isn't remembered, so its logos appear once it is.
+    if m.teamMemo = invalid then m.teamMemo = {}
+    mk = league + "|" + side
+    if m.teamMemo.DoesExist(mk) then return m.teamMemo[mk]
+    found = lookupTeam(league, side)
+    loaded = true
+    for each slug in logoSlugs(league)
+        if m.teamIdx = invalid or m.teamIdx[slug] = invalid then loaded = false
+    end for
+    if found <> invalid or loaded then m.teamMemo[mk] = found
+    return found
+end function
+
+function lookupTeam(league as string, side as string) as dynamic
     keys = teamLookupKeys(side)
     for each slug in logoSlugs(league)
         idx = teamIndex(slug)
@@ -53,9 +68,9 @@ end function
 
 ' "University of Tennessee" -> also "tennessee"; "Michigan St." -> also "michiganstate".
 function teamLookupKeys(side as string) as object
-    name = CreateObject("roRegex", "^#\d+\s+", "").ReplaceAll(side, "")
+    name = cachedRegex("rank").ReplaceAll(side, "")
     words = []
-    for each w in CreateObject("roRegex", "\s+", "").Split(name)
+    for each w in name.Split(" ")
         lw = LCase(w)
         if lw <> "university" and lw <> "college" and lw <> "of" and lw <> "the" and lw <> "" then words.Push(w)
     end for
@@ -205,6 +220,20 @@ end function
 ' Whether two titles are the same game, however each channel writes it
 ' ("Broncos @ Steelers" = "Denver Broncos at Pittsburgh Steelers"; "Florida" isn't "Florida State").
 function sameGameTitle(a as string, b as string) as boolean
+    if a = b then return true
+    if m.sameMemo = invalid or m.sameMemo.Count() > 5000 then
+        m.sameMemo = {}
+        m.sameMemo.SetModeCaseSensitive()
+    end if
+    k = a + chr(1) + b
+    hit = m.sameMemo[k]
+    if hit <> invalid then return hit
+    result = compareGameTitles(a, b)
+    m.sameMemo[k] = result
+    return result
+end function
+
+function compareGameTitles(a as string, b as string) as boolean
     x = teamSides(a)
     y = teamSides(b)
     if x.Count() <> 2 or y.Count() <> 2 then return false
@@ -468,11 +497,20 @@ end function
 ' A channel row in the channel-list format (see appendContentRows).
 function railRow(i as integer, nowTitle as string, nowStart as integer, nowEnd as integer) as object
     pl = m.pl
+    favs = favoriteSet()
+    return [pl.keys[i], pl.names[i], pl.urls[i], pl.logos[i], pl.groupNames[pl.grp[i]], pl.nums[i], favs.DoesExist(pl.keys[i]), nowTitle, nowStart, nowEnd]
+end function
+
+function favoriteSet() as object
+    raw = regRead("favorites")
+    if m.favSet <> invalid and m.favSetRaw = raw then return m.favSet
     favs = {}
     for each k in favKeys()
         favs[k] = true
     end for
-    return [pl.keys[i], pl.names[i], pl.urls[i], pl.logos[i], pl.groupNames[pl.grp[i]], pl.nums[i], favs.DoesExist(pl.keys[i]), nowTitle, nowStart, nowEnd]
+    m.favSet = favs
+    m.favSetRaw = raw
+    return favs
 end function
 
 ' Both teams for a game card: [{ name, a, c, l }, ...], or [] when the title names no two teams.
@@ -488,7 +526,20 @@ function gameTeams(title as string, league as string) as object
     return out
 end function
 
+' The live game cards, reused for 30 seconds (Home, Sports and the player all ask for them)
+' unless favorites, teams, hidden channels, the ZIP code, the channels or the guide change.
 function gameCards() as object
+    stamp = regRead("favorites") + "|" + regRead("teams") + "|" + regRead("hidden") + "|" + regRead("zip") + "|" + m.pl.names.Count().ToStr() + "|" + m.bus.epgVersion.ToStr()
+    now = nowSecs()
+    if m.cardsCache <> invalid and m.cardsStamp = stamp and now - m.cardsAt < 30 then return m.cardsCache
+    cards = buildGameCards()
+    m.cardsCache = cards
+    m.cardsStamp = stamp
+    m.cardsAt = now
+    return cards
+end function
+
+function buildGameCards() as object
     pl = m.pl
     scores = liveScores()
     now = nowSecs()

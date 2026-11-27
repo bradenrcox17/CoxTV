@@ -7,6 +7,14 @@ import com.coxtv.data.db.ProgramEntity
  * the same game across channels and title formats, scores as numbers, your local stations.
  */
 
+/** Team names per title, remembered: the same titles are split over and over when matching games. */
+private val sidesMemo = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+
+private fun sidesOf(title: String): List<String> {
+    if (sidesMemo.size > 5000) sidesMemo.clear()
+    return sidesMemo.getOrPut(title) { Teams.sides(title) }
+}
+
 /** "Florida St." and "Florida State" are the same school. */
 private fun normKey(name: String): String {
     val k = Teams.key(name)
@@ -15,7 +23,7 @@ private fun normKey(name: String): String {
 
 /** The same game whatever channel it's on or how its title is written; null if no two teams. */
 fun gameKey(title: String): String? {
-    val sides = Teams.sides(title)
+    val sides = sidesOf(title)
     return if (sides.size == 2) sides.map(::normKey).sorted().joinToString("|") else null
 }
 
@@ -66,8 +74,8 @@ private fun sameTeam(a: String, b: String): Boolean =
 
 /** Whether two titles are the same game, however each channel writes it. */
 fun sameGame(a: String, b: String): Boolean {
-    val x = Teams.sides(a)
-    val y = Teams.sides(b)
+    val x = sidesOf(a)
+    val y = sidesOf(b)
     if (x.size != 2 || y.size != 2) return false
     return (sameTeam(x[0], y[0]) && sameTeam(x[1], y[1])) || (sameTeam(x[0], y[1]) && sameTeam(x[1], y[0]))
 }

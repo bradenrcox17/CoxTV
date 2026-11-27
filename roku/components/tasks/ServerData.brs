@@ -94,7 +94,7 @@ function serverSportsList() as dynamic
     if m.srvSports <> invalid and now < m.srvSportsUntil then return m.srvSports
     if regRead("deviceToken") = "" then return invalid
     if m.srvSportsFailedAt <> invalid and now - m.srvSportsFailedAt < 120 then return invalid
-    data = deviceGet("/sports")
+    data = deviceGetWithin("/sports", 4000) ' quick: the rows wait on it
     if data = invalid or type(data.games) <> "roArray" then
         m.srvSportsFailedAt = now
         return invalid
@@ -130,7 +130,7 @@ end function
 function cfbGames() as object
     now = nowSecs()
     if m.cfb <> invalid and now < m.cfbUntil then return m.cfb
-    data = deviceGet("/cfb")
+    data = deviceGetWithin("/cfb", 4000)
     if data = invalid or type(data.games) <> "roArray" then
         if m.cfb = invalid then m.cfb = []
         m.cfbUntil = now + 60

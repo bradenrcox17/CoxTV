@@ -267,14 +267,54 @@ function teamSportLabel(sport as string) as string
     return UCase(sport)
 end function
 
+' Regexes are built once per component/thread and reused: creating one is slow on a Roku, and
+' team titles are compared thousands of times when building the Home and Sports rows.
+function cachedRegex(name as string) as object
+    if m.rxCache = invalid then m.rxCache = {}
+    r = m.rxCache[name]
+    if r <> invalid then return r
+    if name = "nonAlnum" then
+        r = CreateObject("roRegex", "[^a-z0-9]", "")
+    else if name = "parens" then
+        r = CreateObject("roRegex", "\([^)]*\)", "")
+    else if name = "sep" then
+        r = CreateObject("roRegex", "\s+(?:vs\.?|v\.?|versus|at|@|x|-|" + chr(8211) + ")\s+", "i")
+    else if name = "dash" then
+        r = CreateObject("roRegex", "^(.*?)\s+[-" + chr(8211) + "|]\s+(.*)$", "")
+    else if name = "strong" then
+        r = CreateObject("roRegex", "\s+(?:vs\.?|v\.?|versus|at|@)\s+", "i")
+    else if name = "tail" then
+        r = CreateObject("roRegex", "\s+[-" + chr(8211) + "|]\s+.*$", "")
+    else if name = "rank" then
+        r = CreateObject("roRegex", "^#\d+\s+", "")
+    else if name = "wordSplit" then
+        r = CreateObject("roRegex", "[\s,.;:/()'-]+", "")
+    end if
+    m.rxCache[name] = r
+    return r
+end function
+
 function teamKey(name as string) as string
-    return CreateObject("roRegex", "[^a-z0-9]", "").ReplaceAll(LCase(name), "")
+    return cachedRegex("nonAlnum").ReplaceAll(LCase(name), "")
 end function
 
 ' The two teams in a game title ("NHL Hockey : Pittsburgh Penguins at Washington Capitals").
+' Remembered per title (the same titles are split over and over).
 function teamSides(title as string) as object
-    t = CreateObject("roRegex", "\([^)]*\)", "").ReplaceAll(title, " ").Trim()
-    sep = CreateObject("roRegex", "\s+(?:vs\.?|v\.?|versus|at|@|x|-|–)\s+", "i")
+    if m.sidesMemo = invalid or m.sidesMemo.Count() > 3000 then
+        m.sidesMemo = {}
+        m.sidesMemo.SetModeCaseSensitive()
+    end if
+    hit = m.sidesMemo[title]
+    if hit <> invalid then return hit
+    out = splitTeamSides(title)
+    m.sidesMemo[title] = out
+    return out
+end function
+
+function splitTeamSides(title as string) as object
+    t = cachedRegex("parens").ReplaceAll(title, " ").Trim()
+    sep = cachedRegex("sep")
     c = 0
     for k = Len(t) to 1 step -1
         if Mid(t, k, 1) = ":" then
@@ -285,16 +325,15 @@ function teamSides(title as string) as object
     if c > 0 and sep.IsMatch(Mid(t, c + 1)) then t = Mid(t, c + 1)
     ' A league before a dash ("College Football - Florida at Florida State"): the dash isn't the
     ' matchup when an "at"/"vs" follows it and none comes before it.
-    dash = CreateObject("roRegex", "^(.*?)\s+[-" + chr(8211) + "|]\s+(.*)$", "")
-    strong = CreateObject("roRegex", "\s+(?:vs\.?|v\.?|versus|at|@)\s+", "i")
-    dm = dash.Match(t)
+    strong = cachedRegex("strong")
+    dm = cachedRegex("dash").Match(t)
     if dm.Count() = 3 then
         if strong.IsMatch(dm[2]) and not strong.IsMatch(dm[1]) then t = dm[2]
     end if
     parts = sep.Split(t)
     if parts.Count() < 2 then return []
-    tail = CreateObject("roRegex", "\s+[-–|]\s+.*$", "")
-    rank = CreateObject("roRegex", "^#\d+\s+", "")
+    tail = cachedRegex("tail")
+    rank = cachedRegex("rank")
     out = []
     for each p in [parts[0], parts[1]]
         s = rank.ReplaceAll(tail.ReplaceAll(p.Trim(), ""), "").Trim()
@@ -306,7 +345,7 @@ end function
 
 function teamWords(s as string) as object
     out = {}
-    for each w in CreateObject("roRegex", "[\s,.;:/()'-]+", "").Split(LCase(s))
+    for each w in cachedRegex("wordSplit").Split(LCase(s))
         if w <> "" then out[w] = true
     end for
     return out
@@ -315,7 +354,7 @@ end function
 ' A favorite's name without "University", "College" or a state tag, as games name schools
 ' ("University of Tennessee" -> tennessee, "Loyola (IL)" -> loyola).
 function favoriteTeamWords(display as string) as object
-    all = teamWords(CreateObject("roRegex", "\([^)]*\)", "").ReplaceAll(display, " "))
+    all = teamWords(cachedRegex("parens").ReplaceAll(display, " "))
     out = {}
     for each w in all
         if w <> "university" and w <> "college" and w <> "of" and w <> "the" then out[w] = true
