@@ -46,6 +46,8 @@ object Teams {
     private val SEP = Regex("""\s+(?:vs\.?|v\.?|versus|at|@|x|-|–)\s+""", RegexOption.IGNORE_CASE)
     private val TAIL = Regex("""\s+[-–|]\s+.*$""")
     private val RANK = Regex("""^#\d+\s+""")
+    private val DASH = Regex("""\s+[-–|]\s+""")
+    private val STRONG = Regex("""\s+(?:vs\.?|v\.?|versus|at|@)\s+""", RegexOption.IGNORE_CASE)
 
     /** The two teams in a game title ("NHL Hockey : Pittsburgh Penguins at Washington Capitals"). */
     fun sides(title: String): List<String> {
@@ -53,6 +55,12 @@ object Teams {
         // League prefixes end in a colon: keep what follows the last one that still has a matchup.
         val colon = t.lastIndexOf(':')
         if (colon >= 0 && SEP.containsMatchIn(t.substring(colon + 1))) t = t.substring(colon + 1)
+        // A league before a dash ("College Football - Florida at Florida State"): the dash isn't
+        // the matchup when an "at"/"vs" follows it and none comes before it.
+        DASH.find(t)?.let { d ->
+            val after = t.substring(d.range.last + 1)
+            if (STRONG.containsMatchIn(after) && !STRONG.containsMatchIn(t.substring(0, d.range.first))) t = after
+        }
         val parts = t.split(SEP, limit = 2)
         if (parts.size < 2) return emptyList()
         return parts.map { p -> RANK.replace(TAIL.replace(p.trim(), ""), "").trim() }

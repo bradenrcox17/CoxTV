@@ -47,16 +47,6 @@ import com.coxtv.data.db.Channel
 import com.coxtv.data.db.ProgramEntity
 import com.coxtv.mobile.ui.theme.CoxColors
 
-/** Score and clock of a live game, when tv.thecoxhome.com has them (college football today). */
-data class LiveScore(val score: String, val status: String)
-
-/** Live scores keyed by the channel showing the game. */
-fun scoresByChannel(guide: TvRepository.CfbGuide?): Map<String, LiveScore> =
-    guide?.rows.orEmpty().filter { it.game.live }.mapNotNull { r ->
-        val ch = r.channel ?: return@mapNotNull null
-        ch.id to LiveScore(r.game.score, listOf(r.game.period, r.game.clock).filter { it.isNotBlank() }.joinToString(" "))
-    }.toMap()
-
 /**
  * Home: a live scores bar, live games (your teams first), what's on your favorite channels and
  * your categories. With no games on, the bar shows what's coming up and your teams' next games.
@@ -71,14 +61,15 @@ fun HomeScreen(
 ) {
     val repo = container.repository
     val now by rememberNow()
-    val games by repo.sports.collectAsStateWithLifecycle(emptyList())
+    val allGames by repo.sports.collectAsStateWithLifecycle(emptyList())
     val cfb by repo.cfbGuide.collectAsStateWithLifecycle(null)
     val channels by repo.channels.collectAsStateWithLifecycle(null)
     val recent by repo.recentChannels.collectAsStateWithLifecycle(emptyList())
     val nowPlaying by repo.nowPlaying.collectAsStateWithLifecycle(emptyMap())
     val cats by repo.categories.collectAsStateWithLifecycle(emptyList())
 
-    val scores = remember(cfb) { scoresByChannel(cfb) }
+    val scores = remember(cfb) { scoresByGame(cfb) }
+    val games = remember(allGames, cfb) { distinctGames(allGames, preferredChannels(cfb)) }
     val favorites = remember(channels) {
         channels.orEmpty().filter { it.favorite }.sortedBy { it.favoritePosition ?: Int.MAX_VALUE }
     }
@@ -103,9 +94,11 @@ fun HomeScreen(
                     BarLabel("LIVE SCORES", CoxColors.Accent)
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(games, key = { "t:" + it.channel.id }) { g ->
-                            TickerChip(container, g.league, Teams.sides(g.title), g.channel,
-                                top = scores[g.channel.id]?.score?.ifBlank { null } ?: g.league,
-                                bottom = scores[g.channel.id]?.status?.ifBlank { null } ?: g.channel.name,
+                            val sides = Teams.sides(g.title)
+                            val sc = scores.forGame(g)
+                            TickerChip(container, g.league, sides, g.channel,
+                                top = sc?.forSides(sides) ?: g.league,
+                                bottom = sc?.status?.ifBlank { null } ?: g.channel.name,
                                 onClick = { onPlay(g.channel.id, Categories.SPORTS) })
                         }
                     }
@@ -132,7 +125,7 @@ fun HomeScreen(
                     SectionTitle("Live sports", if (games.any { it.mine }) "Your teams first" else null)
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(games, key = { "g:" + it.channel.id }) { g ->
-                            GameCard(container, g, scores[g.channel.id], Modifier.width(264.dp)) { onPlay(g.channel.id, Categories.SPORTS) }
+                            GameCard(container, g, scores.forGame(g), Modifier.width(264.dp)) { onPlay(g.channel.id, Categories.SPORTS) }
                         }
                     }
                 }
@@ -248,7 +241,7 @@ fun GameCard(container: AppContainer, game: SportsGame, score: LiveScore?, modif
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             if (sides.size == 2) {
                 TeamSlot(container, game.league, sides[0], 60.dp)
-                val s = score?.score?.ifBlank { null }
+                val s = score?.forSides(sides)
                 Text(
                     s ?: "vs",
                     fontFamily = if (s != null) FontFamily.Monospace else null,

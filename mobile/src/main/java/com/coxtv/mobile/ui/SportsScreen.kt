@@ -71,10 +71,11 @@ fun SportsScreen(container: AppContainer, onPlay: (channelId: String, category: 
 @Composable
 private fun LiveSports(container: AppContainer, onPlay: (String, String) -> Unit, onEditTeams: () -> Unit) {
     val repo = container.repository
-    val games by repo.sports.collectAsStateWithLifecycle(emptyList())
+    val allGames by repo.sports.collectAsStateWithLifecycle(emptyList())
     val cfb by repo.cfbGuide.collectAsStateWithLifecycle(null)
     val allTeams by repo.allTeams.collectAsStateWithLifecycle(emptyMap())
-    val scores = remember(cfb) { scoresByChannel(cfb) }
+    val scores = remember(cfb) { scoresByGame(cfb) }
+    val games = remember(allGames, cfb) { distinctGames(allGames, preferredChannels(cfb)) }
     val myTeams = remember(allTeams) { allTeams.flatMap { (sport, teams) -> teams.map { sport to it } } }
     // Your teams' games first, then by league in the usual order.
     val byLeague = remember(games) {
@@ -114,7 +115,7 @@ private fun LiveSports(container: AppContainer, onPlay: (String, String) -> Unit
             item(key = "h:$league") { SectionTitle(league, "${list.size} live") }
             items(list, key = { "g:$league:" + it.channel.id }) { g ->
                 GameCard(
-                    container, g, scores[g.channel.id],
+                    container, g, scores.forGame(g),
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
                 ) { onPlay(g.channel.id, Categories.SPORTS) }
             }

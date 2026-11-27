@@ -119,9 +119,14 @@ fun PlayerScreen(
     val current = remember(allChannels, currentId) { allChannels?.firstOrNull { it.id == currentId } }
     val liveGames by repo.sports.collectAsStateWithLifecycle(emptyList())
     val cfb by repo.cfbGuide.collectAsStateWithLifecycle(null)
-    val scores = remember(cfb) { scoresByChannel(cfb) }
+    val scores = remember(cfb) { scoresByGame(cfb) }
     val game = remember(liveGames, currentId) { liveGames.firstOrNull { it.channel.id == currentId } }
-    val otherGames = remember(liveGames, currentId) { liveGames.filter { it.channel.id != currentId } }
+    // Other games, once each, leaving out the one you're watching (on any channel).
+    val otherGames = remember(liveGames, cfb, game) {
+        val watching = game?.let { gameKey(it.title) }
+        distinctGames(liveGames.filter { it.channel.id != currentId }, preferredChannels(cfb))
+            .filter { watching == null || gameKey(it.title) != watching }
+    }
 
     var showOverlay by remember { mutableStateOf(true) }
     var overlayNonce by remember { mutableIntStateOf(0) }
@@ -356,7 +361,7 @@ fun PlayerScreen(
                         container = container,
                         channel = ch,
                         game = game,
-                        score = scores[ch.id],
+                        score = game?.let { scores.forGame(it) },
                         otherGames = otherGames,
                         scores = scores,
                         onSwitch = { id -> switchTo(id) },
@@ -447,7 +452,7 @@ private fun Overlay(
                         )
                     }
                     items(otherGames, key = { it.channel.id }) { g ->
-                        OtherGameChip(container, g, scores[g.channel.id]) { onSwitch(g.channel.id) }
+                        OtherGameChip(container, g, scores.forGame(g)) { onSwitch(g.channel.id) }
                     }
                 }
             }
@@ -503,7 +508,7 @@ private fun Scorebug(container: AppContainer, game: SportsGame, sides: List<Stri
     ) {
         TeamSlot(container, game.league, sides[0], 40.dp)
         Text(
-            score?.score?.ifBlank { null } ?: "vs",
+            score?.forSides(sides) ?: "vs",
             color = Color.White, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, fontSize = 20.sp,
         )
         TeamSlot(container, game.league, sides[1], 40.dp)
@@ -529,7 +534,7 @@ private fun OtherGameChip(container: AppContainer, game: SportsGame, score: Live
             ChannelLogo(game.channel, 48.dp, 30.dp, Modifier.padding(end = 8.dp))
         }
         Column {
-            Text(score?.score?.ifBlank { null } ?: game.league, color = Color.White, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, fontSize = 14.sp, maxLines = 1)
+            Text(score?.forSides(sides) ?: game.league, color = Color.White, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, fontSize = 14.sp, maxLines = 1)
             Text(game.channel.name, color = CoxColors.TextDim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(110.dp))
         }
     }

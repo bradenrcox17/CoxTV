@@ -66,11 +66,18 @@ class TeamLogos(context: Context, private val http: OkHttpClient) {
 
     /** Lookup keys for a name as titles write it: "Michigan St." also tries "Michigan State". */
     private fun keysFor(side: String): List<String> {
-        val base = Teams.key(side.replace(Regex("""^#\d+\s+"""), ""))
-        val out = mutableListOf(base)
-        if (base.endsWith("st")) out += base + "ate"
-        if (base.startsWith("st") && !base.startsWith("state")) out += "saint" + base.removePrefix("st")
-        return out
+        val name = side.replace(Regex("""^#\d+\s+"""), "")
+        // Favorites are often saved as "University of Tennessee" or "Auburn University".
+        val short = name.split(Regex("""\s+""")).filterNot { it.lowercase() in FILLER }.joinToString(" ")
+        val out = LinkedHashSet<String>()
+        for (n in listOf(name, short)) {
+            val base = Teams.key(n)
+            if (base.isEmpty()) continue
+            out += base
+            if (base.endsWith("st")) out += base + "ate"
+            if (base.startsWith("st") && !base.startsWith("state")) out += "saint" + base.removePrefix("st")
+        }
+        return out.toList()
     }
 
     private suspend fun index(slug: String): Index? = mutex.withLock {
@@ -158,6 +165,7 @@ class TeamLogos(context: Context, private val http: OkHttpClient) {
     private companion object {
         const val TAG = "CoxTV"
         const val WEEK = 7 * 24 * 3_600_000L
+        val FILLER = setOf("university", "college", "of", "the")
         val SOCCER = listOf(
             "soccer/usa.1", "soccer/eng.1", "soccer/esp.1", "soccer/ita.1", "soccer/ger.1",
             "soccer/fra.1", "soccer/mex.1", "soccer/uefa.champions",
