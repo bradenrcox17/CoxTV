@@ -63,12 +63,15 @@ class LocalStations(private val context: Context) {
         for (ch in channels) {
             if (!Sports.isLocal(ch.groupName)) continue
             val network = networkOf(ch) ?: continue
-            val place = cityOf(ch.name, home)
-            val miles = place?.let { distanceMiles(home, it).roundToInt() }
-            val candidate = LocalStation(network, ch, place?.let { "${it.city}, ${it.state}" }, miles)
+            // Only stations we can place, within a TV market's reach of you: a network with no
+            // station nearby (Univision in Knoxville) gets none rather than one from Atlanta.
+            val place = cityOf(ch.name, home) ?: continue
+            val miles = distanceMiles(home, place).roundToInt()
+            if (miles > MAX_MILES) continue
             val current = best[network]
-            // Nearest wins; a station with no city we can place only fills an empty slot.
-            if (current == null || (miles != null && (current.miles == null || miles < current.miles))) best[network] = candidate
+            if (current == null || miles < (current.miles ?: Int.MAX_VALUE)) {
+                best[network] = LocalStation(network, ch, "${place.city}, ${place.state}", miles)
+            }
         }
         return NETWORKS.mapNotNull { (name, _) -> best[name] }
     }
@@ -107,6 +110,9 @@ class LocalStations(private val context: Context) {
     }
 
     companion object {
+        /** Farthest a station can be and still count as yours (roughly a TV market's reach). */
+        const val MAX_MILES = 100
+
         /** Networks in the order they're listed, with how channel names and groups spell them. */
         val NETWORKS: List<Pair<String, Regex>> = listOf(
             "ABC" to Regex("""\bABC\b"""),

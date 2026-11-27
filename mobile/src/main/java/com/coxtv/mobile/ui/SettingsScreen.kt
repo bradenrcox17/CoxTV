@@ -169,7 +169,7 @@ private fun LocalChannelsSection(container: AppContainer) {
         )
         if (locals.isEmpty()) {
             Text(
-                "No local channels found in your playlist's local groups.",
+                "No local stations within 100 miles of this ZIP code in your playlist's local channels.",
                 color = CoxColors.TextDim,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
@@ -182,7 +182,7 @@ private fun LocalChannelsSection(container: AppContainer) {
                 headlineContent = { Text("${s.network} · ${s.channel.name}") },
                 supportingContent = {
                     Text(
-                        listOfNotNull(s.city, s.miles?.let { "$it mi away" }).joinToString(" · ").ifBlank { "Location unknown" },
+                        listOfNotNull(s.city, s.miles?.takeIf { it >= 5 }?.let { "$it mi away" }).joinToString(" · ").ifBlank { "Location unknown" },
                         color = CoxColors.TextDim,
                     )
                 },
