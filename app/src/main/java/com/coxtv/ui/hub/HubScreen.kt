@@ -188,9 +188,12 @@ fun HubScreen(container: AppContainer, sports: Boolean, actions: HubActions) {
                         Text("No live games right now (or the TV guide hasn't loaded yet). Games show up here as they start.", color = CoxColors.TextDim)
                     }
                 }
+                // Your teams' games, then playoff and championship games, then by league.
                 val mine = games.filter { it.mine }
-                val rest = games.filterNot { it.mine }.groupBy { it.league }
+                val post = games.filter { !it.mine && it.postseason != null }
+                val rest = games.filter { !it.mine && it.postseason == null }.groupBy { it.league }
                 val byLeague = (if (mine.isNotEmpty()) listOf("Your teams' games" to mine) else emptyList()) +
+                    (if (post.isNotEmpty()) listOf("Playoffs & championships" to post) else emptyList()) +
                     Sports.LEAGUES.mapNotNull { l -> rest[l]?.let { l to it } } +
                     rest.filterKeys { it !in Sports.LEAGUES }.toList()
                 for ((league, list) in byLeague) {
@@ -361,7 +364,8 @@ private fun GameCard(container: AppContainer, game: SportsGame, score: LiveScore
                 }
             }
             Text(game.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (game.mine) Text("★ Your team", fontSize = 12.sp, color = CoxColors.Accent)
+            val tag = listOfNotNull(if (game.mine) "★ Your team" else null, game.postseason).joinToString(" · ")
+            if (tag.isNotEmpty()) Text(tag, fontSize = 12.sp, color = CoxColors.Accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -414,8 +418,8 @@ private fun SoonCard(container: AppContainer, game: UpcomingGame, now: Long, mod
             }
             Text(game.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                (if (game.mine) "★ Your team · " else "") + "${game.league} · ${game.channel.name}",
-                fontSize = 12.sp, color = if (game.mine) CoxColors.Accent else CoxColors.TextDim,
+                listOfNotNull(if (game.mine) "★ Your team" else null, game.postseason, game.league, game.channel.name).joinToString(" · "),
+                fontSize = 12.sp, color = if (game.mine || game.postseason != null) CoxColors.Accent else CoxColors.TextDim,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }

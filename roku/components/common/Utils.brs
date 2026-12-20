@@ -184,7 +184,7 @@ end function
 
 ' Leagues of Sports on now, in order: the same list as the stream server (coxstream.py).
 function sportsLeagues() as object
-    return ["NFL", "College Football", "NBA", "WNBA", "College Basketball", "MLB", "NHL", "Soccer", "Fighting", "Racing", "Golf", "Tennis", "Cricket", "Rugby", "Handball", "Volleyball", "Cycling", "Snooker & Darts", "College Sports", "Football", "Basketball", "Baseball", "Hockey", "Other"]
+    return ["NFL", "College Football", "NBA", "WNBA", "College Basketball", "MLB", "College Baseball", "NHL", "Soccer", "Fighting", "Racing", "Golf", "Tennis", "Cricket", "Rugby", "Handball", "Volleyball", "Cycling", "Snooker & Darts", "College Sports", "Football", "Basketball", "Baseball", "Hockey", "Other"]
 end function
 
 ' Favorite teams, per sport ({"nfl": [...], "mlb": [...], "soccer": [...], "ncaaf": [...]}): shared
@@ -257,7 +257,7 @@ function teamSportFor(league as string) as string
     if league = "MLB" then return "mlb"
     if league = "NHL" then return "nhl"
     if league = "Soccer" then return "soccer"
-    if league = "College Football" or league = "College Basketball" or league = "College Sports" then return "ncaaf"
+    if league = "College Football" or league = "College Basketball" or league = "College Baseball" or league = "College Sports" then return "ncaaf"
     return LCase(league)
 end function
 

@@ -76,8 +76,14 @@ sub render()
             setPlate(c, w / 2 - 120, cy, 240, slot)
         end if
         setText(m.title, c.title, 24, h - 86, w - 48)
-        if c.mine = true then
-            setText(m.line2, "Your team", 24, h - 46, w - 48)
+        tag = ""
+        if c.mine = true then tag = "Your team"
+        if c.post <> invalid and c.post <> "" then
+            if tag <> "" then tag = tag + " " + chr(183) + " "
+            tag = tag + c.post
+        end if
+        if tag <> "" then
+            setText(m.line2, tag, 24, h - 46, w - 48)
             m.line2.color = "0xFF8200FF"
         end if
     else if kind = "channel" then

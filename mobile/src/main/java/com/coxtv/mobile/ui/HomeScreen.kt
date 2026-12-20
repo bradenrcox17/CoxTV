@@ -115,7 +115,15 @@ fun HomeScreen(
         if (games.isNotEmpty()) {
             item(key = "live") {
                 Column {
-                    SectionTitle("Live sports", if (games.any { it.mine }) "Your teams first" else null)
+                    SectionTitle(
+                        "Live sports",
+                        when {
+                            games.any { it.mine } && games.any { it.postseason != null } -> "Your teams first, then playoffs & championships"
+                            games.any { it.mine } -> "Your teams first"
+                            games.any { it.postseason != null } -> "Playoffs & championships first"
+                            else -> null
+                        },
+                    )
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(games, key = { "g:" + it.channel.id }) { g ->
                             GameCard(container, g, scores.forGame(g), Modifier.width(264.dp)) { onPlay(g.channel.id, Categories.SPORTS) }
@@ -128,7 +136,7 @@ fun HomeScreen(
         if (soon.isNotEmpty()) {
             item(key = "soon") {
                 Column {
-                    SectionTitle("Upcoming", "Starting in the next 15 minutes" + if (soon.any { it.mine }) " · your teams first" else "")
+                    SectionTitle("Upcoming", "Starting in the next 15 minutes" + if (soon.any { it.mine || it.postseason != null }) " · your teams and playoffs first" else "")
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(soon, key = { "s:" + it.channel.id + ":" + it.startMs }) { g ->
                             SoonCard(container, g, now, Modifier.width(264.dp)) { onPlay(g.channel.id, Categories.ALL) }
@@ -261,7 +269,8 @@ fun GameCard(container: AppContainer, game: SportsGame, score: LiveScore?, modif
             }
         }
         Text(game.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (game.mine) Text("★ Your team", color = CoxColors.Accent, style = MaterialTheme.typography.labelMedium)
+        val tag = listOfNotNull(if (game.mine) "★ Your team" else null, game.postseason).joinToString(" · ")
+        if (tag.isNotEmpty()) Text(tag, color = CoxColors.Accent, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -293,8 +302,8 @@ private fun SoonCard(container: AppContainer, game: UpcomingGame, now: Long, mod
         }
         Text(game.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
-            (if (game.mine) "★ Your team · " else "") + "${game.league} · ${game.channel.name}",
-            color = if (game.mine) CoxColors.Accent else CoxColors.TextDim,
+            listOfNotNull(if (game.mine) "★ Your team" else null, game.postseason, game.league, game.channel.name).joinToString(" · "),
+            color = if (game.mine || game.postseason != null) CoxColors.Accent else CoxColors.TextDim,
             style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
     }

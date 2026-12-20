@@ -4,12 +4,16 @@ import com.coxtv.data.db.Channel
 
 /*
  * Home's "Upcoming" row: games that start in the next 15 minutes. Your teams' games come first
- * (any sport), then NFL, NBA, MLB and NHL games, and college football games with a Power 4 team.
- * Same rules as the Roku app (HomeData.brs).
+ * (any sport), then playoff and championship games ([Postseason]), then NFL, NBA, MLB and NHL
+ * games and college football games with a Power 4 team. Same rules as the Roku app (HomeData.brs).
  */
 
 /** A game that hasn't started yet, for Home's "Upcoming" row. */
-data class UpcomingGame(val channel: Channel, val title: String, val league: String, val startMs: Long, val mine: Boolean = false)
+data class UpcomingGame(
+    val channel: Channel, val title: String, val league: String, val startMs: Long, val mine: Boolean = false,
+    /** "AFC Divisional Round" / "Postseason" for a playoff or championship game, else null. */
+    val postseason: String? = null,
+)
 
 object Upcoming {
     /** How far ahead the row looks. */
@@ -25,11 +29,15 @@ object Upcoming {
     }
 
     /** A programme in the guide that starts soon, on the channel that shows it. */
-    data class Candidate(val channel: Channel, val title: String, val startMs: Long)
+    data class Candidate(val channel: Channel, val title: String, val startMs: Long, val description: String? = null)
 
-    /** Whether a game belongs in the row: your teams, the big pro leagues, Power 4 college football. */
-    fun isOfInterest(title: String, league: String, mine: Boolean): Boolean =
-        mine || league in Sports.PRO_LEAGUES || (league == "College Football" && Power4.inGame(title))
+    /**
+     * Whether a game belongs in the row: your teams, playoff and championship games, the big pro
+     * leagues, Power 4 college football. (College basketball and baseball: your teams and the
+     * postseason only.)
+     */
+    fun isOfInterest(title: String, league: String, mine: Boolean, postseason: Boolean = false): Boolean =
+        mine || postseason || league in Sports.PRO_LEAGUES || (league == "College Football" && Power4.inGame(title))
 
     /**
      * The games for the row, one per game: your teams first, then by start time. Uses the same
@@ -43,6 +51,7 @@ object Upcoming {
         favorites: Map<String, List<DeviceLink.Team>>,
         live: List<SportsGame>,
         localIds: Set<String>,
+        postseasonList: List<DeviceLink.PostseasonGame> = emptyList(),
     ): List<UpcomingGame> {
         val found = ArrayList<Pair<Int, UpcomingGame>>()
         for (c in candidates) {
@@ -53,7 +62,8 @@ object Upcoming {
             if (!Sports.isGame(c.title, chText) || Sports.isMultiGame(c.title)) continue
             val league = Sports.league(c.title, chText)
             val mine = Teams.isMine(c.title, league, favorites)
-            if (!isOfInterest(c.title, league, mine)) continue
+            val post = Postseason.label(c.title, c.description, league, c.startMs, postseasonList)
+            if (!isOfInterest(c.title, league, mine, post != null)) continue
             // Which copy of a game to list: a league's own channel, then your local station, then any.
             val rank = when {
                 league in Sports.PRO_LEAGUES && Sports.isLocal(ch.groupName) -> continue
@@ -61,7 +71,7 @@ object Upcoming {
                 ch.id in localIds -> 1
                 else -> 2
             }
-            found += rank to UpcomingGame(ch, c.title, league, c.startMs, mine)
+            found += rank to UpcomingGame(ch, c.title, league, c.startMs, mine, post)
         }
         // Your local station showing one of these games ("College Football: Georgia at Alabama" on
         // CBS isn't a game by the title alone, as CBS isn't a sports channel): list it there.
@@ -79,13 +89,16 @@ object Upcoming {
         for ((_, g) in found.sortedBy { it.first }) {
             if (live.any { sameGame(it.title, g.title) || Sports.gameKey(it.title) == Sports.gameKey(g.title) }) continue
             val i = out.indexOfFirst { it.channel.id == g.channel.id || sameGame(it.title, g.title) || Sports.gameKey(it.title) == Sports.gameKey(g.title) }
-            when {
-                i < 0 -> out += g
-                g.mine && !out[i].mine -> out[i] = out[i].copy(mine = true)
+            if (i < 0) {
+                out += g
+            } else {
+                // Another channel's copy: keep what either one knows (your team, the playoff round).
+                val o = out[i]
+                out[i] = o.copy(mine = o.mine || g.mine, postseason = if (o.postseason == null || o.postseason == "Postseason") g.postseason ?: o.postseason else o.postseason)
             }
         }
         return out.sortedWith(
-            compareBy<UpcomingGame>({ if (it.mine) 0 else 1 }, { it.startMs }, { Sports.LEAGUES.indexOf(it.league) }, { it.title.lowercase() }),
+            compareBy<UpcomingGame>({ gameRank(it.mine, it.postseason != null) }, { it.startMs }, { Sports.LEAGUES.indexOf(it.league) }, { it.title.lowercase() }),
         ).take(LIMIT)
     }
 }

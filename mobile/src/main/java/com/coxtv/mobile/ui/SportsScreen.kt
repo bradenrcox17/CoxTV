@@ -82,13 +82,15 @@ private fun LiveSports(container: AppContainer, onPlay: (String, String) -> Unit
     val nowPlaying by repo.nowPlaying.collectAsStateWithLifecycle(emptyMap())
     val games = remember(allGames, cfb, locals, nowPlaying) { shownGames(allGames, cfb, locals, nowPlaying) }
     val myTeams = remember(allTeams) { allTeams.flatMap { (sport, teams) -> teams.map { sport to it } } }
-    // Your teams' games first, then by league in the usual order.
+    // Your teams' games first, then playoff and championship games, then by league in the usual order.
     val byLeague = remember(games) {
         val mine = games.filter { it.mine }
-        val rest = games.filterNot { it.mine }.groupBy { it.league }
+        val post = games.filter { !it.mine && it.postseason != null }
+        val rest = games.filter { !it.mine && it.postseason == null }.groupBy { it.league }
         val ordered = Sports.LEAGUES.mapNotNull { l -> rest[l]?.let { l to it } } +
             rest.filterKeys { it !in Sports.LEAGUES }.toList()
-        (if (mine.isNotEmpty()) listOf("★ Your teams" to mine) else emptyList()) + ordered
+        (if (mine.isNotEmpty()) listOf("★ Your teams" to mine) else emptyList()) +
+            (if (post.isNotEmpty()) listOf("Playoffs & championships" to post) else emptyList()) + ordered
     }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {

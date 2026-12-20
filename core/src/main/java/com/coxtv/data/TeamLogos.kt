@@ -42,6 +42,8 @@ class TeamLogos(context: Context, private val http: OkHttpClient) {
         "WNBA" -> listOf("basketball/wnba")
         "College Basketball" -> listOf("basketball/mens-college-basketball", "basketball/womens-college-basketball")
         "MLB" -> listOf("baseball/mlb")
+        // Schools have the same logos in every sport.
+        "College Baseball" -> listOf("football/college-football", "basketball/mens-college-basketball")
         "NHL" -> listOf("hockey/nhl")
         "Soccer" -> SOCCER
         "College Sports" -> listOf("football/college-football", "basketball/mens-college-basketball")

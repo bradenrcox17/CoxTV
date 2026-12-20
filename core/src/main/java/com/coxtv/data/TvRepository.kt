@@ -63,7 +63,7 @@ object Categories {
 
     /** Same list and order as the stream server (coxstream.py LEAGUES) and the web player. */
     val LEAGUES = listOf(
-        "NFL", "College Football", "NBA", "WNBA", "College Basketball", "MLB", "NHL", "Soccer", "Fighting",
+        "NFL", "College Football", "NBA", "WNBA", "College Basketball", "MLB", "College Baseball", "NHL", "Soccer", "Fighting",
         "Racing", "Golf", "Tennis", "Cricket", "Rugby", "Handball", "Volleyball", "Cycling", "Snooker & Darts",
         "College Sports", "Football", "Basketball", "Baseball", "Hockey", "Other",
     )
@@ -101,7 +101,11 @@ object Categories {
 }
 
 /** A live game for "Sports on now". */
-data class SportsGame(val channel: Channel, val title: String, val league: String, val endMs: Long, val mine: Boolean = false)
+data class SportsGame(
+    val channel: Channel, val title: String, val league: String, val endMs: Long, val mine: Boolean = false,
+    /** "AFC Divisional Round" / "Postseason" for a playoff or championship game (see [Postseason]), else null. */
+    val postseason: String? = null,
+)
 
 /** Lists for the built-in categories that don't come straight from the channel table. */
 data class CategoryExtras(val recent: List<Channel>, val sports: List<SportsGame>) {
@@ -196,13 +200,29 @@ class TvRepository(
      * which programmes are live); otherwise the app's own rules.
      */
     val sports: Flow<List<SportsGame>> by lazy {
-        combine(grouping, nowPlaying, serverSports, settings.teams) { g, now, server, teamsJson ->
+        combine(grouping, nowPlaying, serverSports, settings.teams, postseasonList) { g, now, server, teamsJson, post ->
             val games = if (server != null) fromServer(g, server) else findGames(g.channels, now)
-            // Favorite teams' games first (and starred), keeping the league order otherwise.
+            // Favorite teams' games first (and starred), then playoff and championship games,
+            // keeping the league order otherwise.
             val teams = Teams.parse(teamsJson)
-            games.map { it.copy(mine = Teams.isMine(it.title, it.league, teams)) }.sortedBy { if (it.mine) 0 else 1 }
+            val nowMs = System.currentTimeMillis()
+            games.map { game ->
+                val p = game.channel.epgId?.let { now[it] }
+                game.copy(
+                    mine = Teams.isMine(game.title, game.league, teams),
+                    postseason = Postseason.label(game.title, p?.description, game.league, p?.startMs ?: nowMs, post),
+                )
+            }.sortedBy { gameRank(it.mine, it.postseason != null) }
         }.flowOn(Dispatchers.Default)
     }
+
+    /** The server's playoff and championship games (see [Postseason]); refreshed every 10 minutes. */
+    private val postseasonList: Flow<List<DeviceLink.PostseasonGame>> = flow {
+        while (true) {
+            emit(runCatching { link.postseason() }.getOrNull().orEmpty())
+            delay(10 * 60_000)
+        }
+    }.shareIn(scope, SharingStarted.WhileSubscribed(10_000), replay = 1)
 
     /**
      * Games starting in the next 15 minutes for Home's "Upcoming" row: your teams first, then
@@ -210,13 +230,23 @@ class TvRepository(
      */
     val upcomingGames: Flow<List<UpcomingGame>> by lazy {
         val starting = minuteTicker().flatMapLatest { now -> db.programs().observeStarting(now, now + Upcoming.WINDOW_MS) }
-        combine(grouping, starting, sports, settings.teams, localStations) { g, programs, live, teamsJson, locals ->
-            if (programs.isEmpty()) return@combine emptyList()
-            val byEpg = g.channels.filter { it.epgId != null }.groupBy { it.epgId!! }
-            val candidates = programs.flatMap { p -> byEpg[p.epgId].orEmpty().map { Upcoming.Candidate(it, p.title, p.startMs) } }
-            Upcoming.pick(candidates, System.currentTimeMillis(), Teams.parse(teamsJson), live, locals.mapTo(HashSet()) { it.channel.id })
+        val inputs = combine(grouping, starting, sports, settings.teams, localStations) { g, programs, live, teamsJson, locals ->
+            UpcomingInputs(g, programs, live, teamsJson, locals)
+        }
+        combine(inputs, postseasonList) { i, post ->
+            if (i.programs.isEmpty()) return@combine emptyList()
+            val byEpg = i.grouping.channels.filter { it.epgId != null }.groupBy { it.epgId!! }
+            val candidates = i.programs.flatMap { p ->
+                byEpg[p.epgId].orEmpty().map { Upcoming.Candidate(it, p.title, p.startMs, p.description) }
+            }
+            Upcoming.pick(candidates, System.currentTimeMillis(), Teams.parse(i.teamsJson), i.live, i.locals.mapTo(HashSet()) { it.channel.id }, post)
         }.flowOn(Dispatchers.Default)
     }
+
+    private class UpcomingInputs(
+        val grouping: ChannelGroups.Result, val programs: List<ProgramEntity>, val live: List<SportsGame>,
+        val teamsJson: String, val locals: List<LocalStation>,
+    )
 
     private val serverSports: Flow<DeviceLink.ServerSports?> = flow {
         while (true) {

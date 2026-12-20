@@ -125,6 +125,30 @@ function serverSportsList() as dynamic
     return games
 end function
 
+' ---------------------------------------------------------------- Postseason
+
+' Today's and tomorrow's playoff and championship games from the server (from ESPN's schedules):
+' [{ league, matchup, round, start (epoch seconds) }]. [] when not linked, offline or the server
+' doesn't have the list. Asked at most every 10 minutes.
+function postseasonList() as object
+    now = nowSecs()
+    if m.postList <> invalid and now < m.postListUntil then return m.postList
+    m.postList = []
+    m.postListUntil = now + 600
+    if regRead("deviceToken") = "" then return m.postList
+    data = deviceGetWithin("/postseason", 4000)
+    if data = invalid or type(data.games) <> "roArray" then return m.postList
+    for each g in data.games
+        if type(g) = "roAssociativeArray" and GetInterface(g.matchup, "ifString") <> invalid and g.matchup <> "" then
+            start = 0
+            if g.start <> invalid and GetInterface(g.start, "ifInt") <> invalid then start = g.start
+            if g.start <> invalid and GetInterface(g.start, "ifDouble") <> invalid then start = Int(g.start)
+            m.postList.Push({ matchup: g.matchup, round: strOr(g.round, ""), start: start })
+        end if
+    end for
+    return m.postList
+end function
+
 ' ---------------------------------------------------------------- College Football guide
 
 function cfbGames() as object

@@ -308,11 +308,11 @@ sub initSportsRules()
         nba: w("nba|hawks|celtics|nets|hornets|bulls|cavaliers|mavericks|nuggets|pistons|warriors|rockets|pacers|clippers|lakers|grizzlies|heat|bucks|timberwolves|pelicans|knicks|thunder|magic|76ers|sixers|suns|blazers|spurs|raptors|jazz|wizards")
         mlb: w("mlb|diamondbacks|braves|orioles|cubs|reds|guardians|rockies|tigers|astros|royals|angels|dodgers|marlins|brewers|twins|mets|yankees|athletics|phillies|pirates|padres|mariners|rays|nationals|red sox|white sox|blue jays")
         nhl: w("nhl|ducks|bruins|sabres|flames|hurricanes|blackhawks|avalanche|oilers|canadiens|predators|devils|islanders|senators|flyers|penguins|sharks|kraken|blues|lightning|canucks|capitals|mammoth|blue jackets|red wings|maple leafs|golden knights")
-        college: w("college|ncaa|sec network|acc network|big ten|big 12|pac-12")
+        college: w("college|ncaa|sec network|acc network|big ten|big 12|pac-12|cws|mcws")
         soccer: w("soccer|futbol|fútbol|premier league|epl|la liga|laliga|serie a|bundesliga|ligue 1|champions league|europa|mls|liga mx|copa|fa cup|world cup|eredivisie|uefa|concacaf|fifa")
         fighting: w("ufc|boxing|mma|bellator|pfl|wwe|aew|wrestling|fight night")
         racing: w("formula 1|f1|nascar|indycar|motogp|grand prix|racing|supercross")
-        leagues: ["NFL", "College Football", "NBA", "WNBA", "College Basketball", "MLB", "NHL", "Soccer", "Fighting", "Racing", "Golf", "Tennis", "Cricket", "Rugby", "College Sports", "Football", "Basketball", "Baseball", "Hockey", "Other"]
+        leagues: ["NFL", "College Football", "NBA", "WNBA", "College Basketball", "MLB", "College Baseball", "NHL", "Soccer", "Fighting", "Racing", "Golf", "Tennis", "Cricket", "Rugby", "College Sports", "Football", "Basketball", "Baseball", "Hockey", "Other"]
         word: {}
     }
 end sub
@@ -370,6 +370,7 @@ function leagueOf(title as string, channelText as string) as string
     if spWord("nhl").IsMatch(t) then return "NHL"
     if college and Instr(1, t, "football") > 0 then return "College Football"
     if college and Instr(1, t, "basketball") > 0 then return "College Basketball"
+    if college and Instr(1, t, "baseball") > 0 then return "College Baseball"
     if sp.soccer.IsMatch(t) then return "Soccer"
     if sp.fighting.IsMatch(t) then return "Fighting"
     if sp.racing.IsMatch(t) then return "Racing"
@@ -378,7 +379,7 @@ function leagueOf(title as string, channelText as string) as string
     if spWord("cricket").IsMatch(t) then return "Cricket"
     if spWord("rugby").IsMatch(t) then return "Rugby"
     if Instr(1, t, "hockey") > 0 then
-        if sp.nhl.IsMatch(lt) then return "NHL"
+        if not college and sp.nhl.IsMatch(lt) then return "NHL"
         return "Hockey"
     end if
     if Instr(1, t, "baseball") > 0 then
@@ -391,8 +392,9 @@ function leagueOf(title as string, channelText as string) as string
     end if
     if not college and sp.nfl.IsMatch(lt) then return "NFL"
     if not college and sp.nba.IsMatch(lt) then return "NBA"
-    if sp.mlb.IsMatch(lt) then return "MLB"
-    if sp.nhl.IsMatch(lt) then return "NHL"
+    ' College nicknames repeat pro ones (LSU "Tigers", Louisville "Cardinals", Miami "Hurricanes").
+    if not college and sp.mlb.IsMatch(lt) then return "MLB"
+    if not college and sp.nhl.IsMatch(lt) then return "NHL"
     if Instr(1, t, "football") > 0 then return "Football"
     if college then return "College Sports"
     return "Other"
@@ -450,4 +452,36 @@ function gameKey(title as string) as string
         if Instr(1, k, c) > 0 then k = k.Replace(c, "")
     end for
     return k
+end function
+
+' Playoff and championship games, by the guide's words (Postseason.kt has the same rules): NFL,
+' NBA, WNBA, MLB, NHL and MLS playoffs; college football conference championships and the College
+' Football Playoff; the NCAA basketball tournament and conference tournaments; the NCAA baseball
+' tournament. The title or description may say it plainly ("Wild Card", "Stanley Cup"); general
+' words ("playoff", "championship") count only in the title.
+function isPostseasonText(title as string, desc as string, league as string) as boolean
+    if m.ps = invalid then
+        strong = "wild[ -]card|divisional round|(?:afc|nfc) championship|super bowl|nfl playoffs?|"
+        strong = strong + "(?:nba|wnba) (?:playoffs?|finals|play-in)|play-in tournament|conference (?:semi)?finals|"
+        strong = strong + "world series|\b(?:al|nl)(?:ds|cs|wc)\b|division series|championship series|mlb postseason|stanley cup|mls cup|"
+        strong = strong + "college football playoff|\bcfp\b|(?:sec|acc|big ten|big 12|big xii|pac-12|american|mountain west|sun belt|mac|c-usa|conference usa) (?:football )?championship|conference championship|"
+        strong = strong + "ncaa (?:men's |women's )?(?:basketball )?tournament|march madness|first four|sweet (?:16|sixteen)|elite (?:8|eight)|final four|conference tournament|"
+        strong = strong + "(?:sec|acc|big ten|big 12|big east|pac-12|american|atlantic 10|a-10|mountain west|wcc|west coast|missouri valley|mvc|sun belt|mac|c-usa|conference usa|ivy league|big west|big sky|southland|horizon|summit|patriot|colonial|caa) (?:men's |women's )?tournament|"
+        strong = strong + "college world series|\bm?cws\b|super regional|ncaa (?:baseball )?regional"
+        m.ps = {
+            strong: CreateObject("roRegex", strong, "")
+            weak: CreateObject("roRegex", "\b(?:playoffs?|postseason|championship|tournament|national title|regional|semifinals?|quarterfinals?|finals)\b", "")
+            never: CreateObject("roRegex", "little league|pro bowl|all-star|all star|preseason|spring training|exhibition|\bnit\b|\bcbi\b|classic|invitational", "")
+            leagues: { "NFL": true, "NBA": true, "WNBA": true, "MLB": true, "NHL": true, "Soccer": true, "College Football": true, "College Basketball": true, "College Baseball": true, "College Sports": true, "Football": true, "Basketball": true, "Baseball": true, "Hockey": true }
+        }
+    end if
+    if not m.ps.leagues.DoesExist(league) then return false
+    t = LCase(title)
+    all = t
+    if desc <> "" then all = t + " " + LCase(desc)
+    if m.ps.never.IsMatch(t) then return false
+    found = m.ps.strong.IsMatch(all) or m.ps.weak.IsMatch(t)
+    ' Soccer: MLS only (not every cup and league "final" around the world).
+    if league = "Soccer" then return found and Instr(1, t, "mls") > 0
+    return found
 end function

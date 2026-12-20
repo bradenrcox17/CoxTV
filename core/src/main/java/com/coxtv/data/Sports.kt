@@ -10,7 +10,7 @@ import java.util.TimeZone
 object Sports {
     /** League display order. */
     val LEAGUES = listOf(
-        "NFL", "College Football", "NBA", "WNBA", "College Basketball", "MLB", "NHL", "Soccer",
+        "NFL", "College Football", "NBA", "WNBA", "College Basketball", "MLB", "College Baseball", "NHL", "Soccer",
         "Fighting", "Racing", "Golf", "Tennis", "Cricket", "Rugby", "College Sports", "Football", "Basketball", "Baseball", "Hockey", "Other",
     )
 
@@ -40,7 +40,7 @@ object Sports {
     private val SOCCER = listOf("soccer", "futbol", "fútbol", "premier league", "epl", "la liga", "laliga", "serie a", "bundesliga", "ligue 1", "champions league", "europa", "mls", "liga mx", "copa", "fa cup", "world cup", "eredivisie", "uefa", "concacaf", "fifa")
     private val FIGHTING = listOf("ufc", "boxing", "mma", "bellator", "pfl", "wwe", "aew", "wrestling", "fight night")
     private val RACING = listOf("formula 1", "f1", "nascar", "indycar", "motogp", "grand prix", "racing", "supercross")
-    private val COLLEGE = listOf("college", "ncaa", "sec network", "acc network", "big ten", "big 12", "pac-12")
+    private val COLLEGE = listOf("college", "ncaa", "sec network", "acc network", "big ten", "big 12", "pac-12", "cws", "mcws")
 
     private fun words(s: String) = s.split(' ')
 
@@ -88,6 +88,7 @@ object Sports {
             has(t, "nhl") -> "NHL"
             college && t.contains("football") -> "College Football"
             college && t.contains("basketball") -> "College Basketball"
+            college && t.contains("baseball") -> "College Baseball"
             hasAny(t, SOCCER) -> "Soccer"
             hasAny(t, FIGHTING) -> "Fighting"
             hasAny(t, RACING) -> "Racing"
@@ -95,13 +96,14 @@ object Sports {
             hasAny(t, listOf("tennis", "atp", "wta")) -> "Tennis"
             has(t, "cricket") -> "Cricket"
             has(t, "rugby") -> "Rugby"
-            t.contains("hockey") -> if (hasAny(title0, NHL)) "NHL" else "Hockey"
+            t.contains("hockey") -> if (!college && hasAny(title0, NHL)) "NHL" else "Hockey"
             t.contains("baseball") -> if (hasAny(title0, MLB)) "MLB" else "Baseball"
             t.contains("basketball") -> if (hasAny(title0, NBA)) "NBA" else "Basketball"
             !college && hasAny(title0, NFL) -> "NFL"
             !college && hasAny(title0, NBA) -> "NBA"
-            hasAny(title0, MLB) -> "MLB"
-            hasAny(title0, NHL) -> "NHL"
+            // College nicknames repeat pro ones (LSU "Tigers", Louisville "Cardinals", Miami "Hurricanes").
+            !college && hasAny(title0, MLB) -> "MLB"
+            !college && hasAny(title0, NHL) -> "NHL"
             t.contains("football") -> "Football"
             college -> "College Sports"
             else -> "Other"

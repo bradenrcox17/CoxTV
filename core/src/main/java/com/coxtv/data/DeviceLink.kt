@@ -193,6 +193,23 @@ class DeviceLink(private val settings: SettingsStore, http: OkHttpClient) {
         )
     }
 
+    /** A playoff or championship game on the server's list (from ESPN's schedules). */
+    data class PostseasonGame(val league: String, val matchup: String, val round: String, val startMs: Long)
+
+    /**
+     * Today's and tomorrow's playoff and championship games (GET /postseason:
+     * {"games": [{"league", "matchup", "round", "start" (epoch seconds)}]}). Null when not linked,
+     * offline, or the server doesn't have the list.
+     */
+    suspend fun postseason(): List<PostseasonGame>? {
+        val json = getJson("/postseason") ?: return null
+        val games = json.optJSONArray("games") ?: return null
+        return List(games.length()) { i ->
+            val g = games.getJSONObject(i)
+            PostseasonGame(g.optString("league"), g.optString("matchup"), g.optString("round"), g.optLong("start") * 1000)
+        }.filter { it.matchup.isNotBlank() }
+    }
+
     data class CfbGame(
         val matchup: String, val kickoff: String, val kickoffSort: String, val network: String,
         val teamKeys: List<String>, val ranks: List<Int?>, val conference: String,

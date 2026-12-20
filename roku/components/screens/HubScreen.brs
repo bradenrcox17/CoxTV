@@ -287,9 +287,9 @@ sub showRows(contentRows as object)
         m.rowKinds.Push(r.kind)
         for each c in r.cards
             n = row.CreateChild("ContentNode")
-            n.addFields({ kind: c.kind, status: "", score: "", mine: false, chLogo: "", chName: "", teams: [], start: 0, endt: 0, row: [], key: "" })
+            n.addFields({ kind: c.kind, status: "", score: "", mine: false, post: "", chLogo: "", chName: "", teams: [], start: 0, endt: 0, row: [], key: "" })
             n.title = c.title
-            for each f in ["kind", "status", "score", "mine", "chLogo", "chName", "teams", "start", "endt", "row", "key"]
+            for each f in ["kind", "status", "score", "mine", "post", "chLogo", "chName", "teams", "start", "endt", "row", "key"]
                 v = c[f]
                 if v <> invalid then n.setField(f, v)
             end for

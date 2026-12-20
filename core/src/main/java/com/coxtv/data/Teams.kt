@@ -17,7 +17,7 @@ object Teams {
         "MLB" -> "mlb"
         "NHL" -> "nhl"
         "Soccer" -> "soccer"
-        "College Football", "College Basketball", "College Sports" -> "ncaaf"
+        "College Football", "College Basketball", "College Baseball", "College Sports" -> "ncaaf"
         else -> league.lowercase()
     }
 

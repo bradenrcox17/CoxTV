@@ -96,7 +96,7 @@ fun localizeGames(games: List<SportsGame>, locals: List<LocalStation>, nowPlayin
 /**
  * One entry per game: the same game on several channels, or titled differently, shows once, on
  * your local station or the channel the server chose when there is one. Keeps the incoming order
- * (your teams first).
+ * (your teams first, then playoff and championship games).
  */
 fun distinctGames(games: List<SportsGame>, preferred: Set<String>): List<SportsGame> {
     val out = ArrayList<SportsGame>()
@@ -104,8 +104,9 @@ fun distinctGames(games: List<SportsGame>, preferred: Set<String>): List<SportsG
         val i = out.indexOfFirst { it.channel.id == g.channel.id || sameGame(it.title, g.title) }
         when {
             i < 0 -> out += g
-            out[i].channel.id !in preferred && g.channel.id in preferred -> out[i] = g.copy(mine = out[i].mine || g.mine)
-            g.mine && !out[i].mine -> out[i] = out[i].copy(mine = true)
+            out[i].channel.id !in preferred && g.channel.id in preferred ->
+                out[i] = g.copy(mine = out[i].mine || g.mine, postseason = g.postseason ?: out[i].postseason)
+            else -> out[i] = out[i].copy(mine = out[i].mine || g.mine, postseason = out[i].postseason ?: g.postseason)
         }
     }
     return out

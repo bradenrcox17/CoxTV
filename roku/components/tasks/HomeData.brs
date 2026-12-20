@@ -12,6 +12,7 @@ function logoSlugs(league as string) as object
     if league = "WNBA" then return ["basketball/wnba"]
     if league = "College Basketball" then return ["basketball/mens-college-basketball", "basketball/womens-college-basketball"]
     if league = "MLB" then return ["baseball/mlb"]
+    if league = "College Baseball" then return ["football/college-football", "basketball/mens-college-basketball"]
     if league = "NHL" then return ["hockey/nhl"]
     if league = "Soccer" then return ["soccer/usa.1", "soccer/eng.1", "soccer/esp.1", "soccer/ita.1", "soccer/ger.1", "soccer/fra.1", "soccer/mex.1", "soccer/uefa.champions"]
     if league = "College Sports" then return ["football/college-football", "basketball/mens-college-basketball"]
@@ -464,7 +465,14 @@ function shownGames() as object
     end for
     out = []
     for each g in sportsList()
-        game = { i: g.i, title: g.title, league: g.league, mine: isMyTeamGame(g.title, g.league, teams) }
+        p = currentProgram(pl.tvg[g.i], now)
+        desc = ""
+        start = now
+        if p <> invalid then
+            start = p[0]
+            if p.Count() > 3 and GetInterface(p[3], "ifString") <> invalid then desc = p[3]
+        end if
+        game = { i: g.i, title: g.title, league: g.league, mine: isMyTeamGame(g.title, g.league, teams), post: postseasonLabel(g.title, desc, g.league, start) }
         for each a in airing
             if sameGameTitle(a.title, game.title) then game.i = a.i
         end for
@@ -479,19 +487,43 @@ function shownGames() as object
             out.Push(game)
         else
             if game.mine then out[dup].mine = true
+            if out[dup].post = "" or (out[dup].post = "Postseason" and game.post <> "") then out[dup].post = game.post
             if not preferred.DoesExist(out[dup].i.ToStr()) and preferred.DoesExist(game.i.ToStr()) then
                 out[dup].i = game.i
                 out[dup].title = game.title
             end if
         end if
     end for
+    ' Your teams' games, then playoff and championship games, then the rest (each in league order).
     mine = []
+    post = []
     rest = []
     for each g in out
-        if g.mine then mine.Push(g) else rest.Push(g)
+        if g.mine then
+            mine.Push(g)
+        else if g.post <> "" then
+            post.Push(g)
+        else
+            rest.Push(g)
+        end if
     end for
+    mine.Append(post)
     mine.Append(rest)
     return mine
+end function
+
+' "AFC Divisional Round" (from the server's list) or "Postseason" (from the guide's words) for a
+' playoff or championship game, else "". Same rules as the Android apps (Postseason.kt).
+function postseasonLabel(title as string, desc as string, league as string, start as integer) as string
+    for each g in postseasonList()
+        near = g.start = 0 or start = 0 or Abs(g.start - start) < 8 * 3600
+        if near and sameGameTitle(g.matchup, title) then
+            if g.round <> "" then return g.round
+            return "Postseason"
+        end if
+    end for
+    if isPostseasonText(title, desc, league) then return "Postseason"
+    return ""
 end function
 
 ' A channel row in the channel-list format (see appendContentRows).
@@ -560,7 +592,7 @@ function buildGameCards() as object
             s0 = p[0]
             e0 = p[1]
         end if
-        cards.Push({ kind: "game", title: g.title, league: g.league, mine: g.mine, score: score, status: status,
+        cards.Push({ kind: "game", title: g.title, league: g.league, mine: g.mine, post: g.post, score: score, status: status,
                      teams: gameTeams(g.title, g.league), chLogo: pl.logos[g.i], chName: pl.names[g.i],
                      row: railRow(g.i, g.title, s0, e0) })
     end for
@@ -570,7 +602,8 @@ end function
 ' ---------------------------------------------------------------- upcoming
 
 ' Home's "Upcoming": games starting in the next 15 minutes. Your teams' games first (any sport),
-' then NFL/NBA/MLB/NHL and college football games with a Power 4 team. Same rules as the
+' then playoff and championship games, then NFL/NBA/MLB/NHL and college football games with a
+' Power 4 team. Same rules as the
 ' Android apps (Upcoming.kt). Reused until the next minute unless the same things as
 ' gameCards() change.
 function soonCards() as object
@@ -613,7 +646,10 @@ function buildSoonCards(now as integer) as object
                         if isGame(title, chText) and not isMultiGame(title) then
                             league = leagueOf(title, chText)
                             mine = isMyTeamGame(title, league, teams)
-                            if isUpcomingOfInterest(title, league, mine) then
+                            desc = ""
+                            if p.Count() > 3 and GetInterface(p[3], "ifString") <> invalid then desc = p[3]
+                            post = postseasonLabel(title, desc, league, p[0])
+                            if isUpcomingOfInterest(title, league, mine, post <> "") then
                                 rank = 2
                                 if isProLeague(league) and isLocalGroup(group) then
                                     rank = -1 ' NFL/NBA/MLB/NHL: never a local station's copy
@@ -623,7 +659,7 @@ function buildSoonCards(now as integer) as object
                                     rank = 1
                                 end if
                                 if rank >= 0 then
-                                    ranks[rank].Push({ i: s, title: title, league: league, start: p[0], mine: mine })
+                                    ranks[rank].Push({ i: s, title: title, league: league, start: p[0], mine: mine, post: post })
                                     taken[s.ToStr()] = true
                                 end if
                             end if
@@ -649,7 +685,7 @@ function buildSoonCards(now as integer) as object
                             end for
                         end for
                         if match <> invalid and not isProLeague(match.league) then
-                            ranks[1].Push({ i: st.i, title: p[2], league: match.league, start: p[0], mine: match.mine })
+                            ranks[1].Push({ i: st.i, title: p[2], league: match.league, start: p[0], mine: match.mine, post: match.post })
                         end if
                     end if
                 end for
@@ -671,15 +707,17 @@ function buildSoonCards(now as integer) as object
                 end for
                 if dup < 0 then
                     out.Push(c)
-                else if c.mine then
-                    out[dup].mine = true
+                else
+                    if c.mine then out[dup].mine = true
+                    if out[dup].post = "" or (out[dup].post = "Postseason" and c.post <> "") then out[dup].post = c.post
                 end if
             end if
         end for
     end for
-    ' Your teams first, then by start time, league and title.
+    ' Your teams first, then playoff and championship games, then by start time, league and title.
     for each c in out
-        mineKey = "1"
+        mineKey = "2"
+        if c.post <> "" then mineKey = "1"
         if c.mine then mineKey = "0"
         c.sort = mineKey + Right("0000000000" + c.start.ToStr(), 10) + newGame(c.i, c.title, c.league, 0).sort
     end for
@@ -691,16 +729,17 @@ function buildSoonCards(now as integer) as object
             when = "Starting now"
             if mins > 1 then when = "In " + mins.ToStr() + " min"
             status = when + " " + chr(183) + " " + fmtClock(c.start) + " " + chr(183) + " " + pl.names[c.i]
-            cards.Push({ kind: "upcoming", title: c.title, status: status, teams: gameTeams(c.title, c.league), mine: c.mine,
+            cards.Push({ kind: "upcoming", title: c.title, status: status, teams: gameTeams(c.title, c.league), mine: c.mine, post: c.post,
                          chLogo: pl.logos[c.i], chName: pl.names[c.i], row: railRow(c.i, c.title, 0, 0) })
         end if
     end for
     return cards
 end function
 
-' Whether a game belongs in "Upcoming": your teams, the big pro leagues, Power 4 college football.
-function isUpcomingOfInterest(title as string, league as string, mine as boolean) as boolean
-    if mine or isProLeague(league) then return true
+' Whether a game belongs in "Upcoming": your teams, playoff and championship games, the big pro
+' leagues, Power 4 college football. (College basketball and baseball: your teams and the postseason.)
+function isUpcomingOfInterest(title as string, league as string, mine as boolean, post as boolean) as boolean
+    if mine or post or isProLeague(league) then return true
     return league = "College Football" and isPower4Game(title)
 end function
 
@@ -806,16 +845,19 @@ function homeData() as object
     return { games: games, soon: soonCards(), favs: favs, favTitle: favTitle, upcoming: upcoming, myNext: myNext, cats: cats }
 end function
 
-' Sports: live games by league (your teams' games first), and your teams.
+' Sports: live games by league (your teams' games first, then playoffs and championships), and your teams.
 function sportsData() as object
     games = gameCards()
     leagues = []
     byLeague = {}
     byLeague.SetModeCaseSensitive()
     mine = []
+    post = []
     for each c in games
         if c.mine then
             mine.Push(c)
+        else if c.post <> invalid and c.post <> "" then
+            post.Push(c)
         else
             if not byLeague.DoesExist(c.league) then
                 byLeague[c.league] = []
@@ -826,6 +868,7 @@ function sportsData() as object
     end for
     rows = []
     if mine.Count() > 0 then rows.Push({ title: "Your teams", cards: mine })
+    if post.Count() > 0 then rows.Push({ title: "Playoffs & championships", cards: post })
     for each l in sportsLeagues()
         if byLeague.DoesExist(l) then rows.Push({ title: l, cards: byLeague[l] })
     end for
