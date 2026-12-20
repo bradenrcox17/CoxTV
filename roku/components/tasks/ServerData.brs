@@ -136,7 +136,7 @@ function postseasonList() as object
     m.postList = []
     m.postListUntil = now + 600
     if regRead("deviceToken") = "" then return m.postList
-    data = deviceGetWithin("/postseason", 4000)
+    data = deviceGetWithin("/postseason", 2000) ' short: Home waits on it (at most once per 10 minutes)
     if data = invalid or type(data.games) <> "roArray" then return m.postList
     for each g in data.games
         if type(g) = "roAssociativeArray" and GetInterface(g.matchup, "ifString") <> invalid and g.matchup <> "" then

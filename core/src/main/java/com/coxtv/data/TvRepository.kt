@@ -216,8 +216,13 @@ class TvRepository(
         }.flowOn(Dispatchers.Default)
     }
 
-    /** The server's playoff and championship games (see [Postseason]); refreshed every 10 minutes. */
+    /**
+     * The server's playoff and championship games (see [Postseason]); refreshed every 10 minutes.
+     * Starts empty so Live sports and Upcoming never wait on the server (offline or an older
+     * server without the list: the guide's words still flag postseason games).
+     */
     private val postseasonList: Flow<List<DeviceLink.PostseasonGame>> = flow {
+        emit(emptyList())
         while (true) {
             emit(runCatching { link.postseason() }.getOrNull().orEmpty())
             delay(10 * 60_000)

@@ -56,6 +56,8 @@ class DeviceLink(private val settings: SettingsStore, http: OkHttpClient) {
     /** The same game already streaming on another channel ([serverId], [channel]); [full] when every stream is in use. */
     data class SameGame(val serverId: String, val channel: String, val full: Boolean)
 
+    private val postseasonHttp = http.newBuilder().callTimeout(10, TimeUnit.SECONDS).build()
+
     /** Quick questions (asked before tuning) that must never hold up a channel. */
     private val quick = http.newBuilder().callTimeout(2, TimeUnit.SECONDS).build()
 
@@ -202,7 +204,15 @@ class DeviceLink(private val settings: SettingsStore, http: OkHttpClient) {
      * offline, or the server doesn't have the list.
      */
     suspend fun postseason(): List<PostseasonGame>? {
-        val json = getJson("/postseason") ?: return null
+        val token = token() ?: return null
+        val json = withContext(Dispatchers.IO) {
+            runCatching {
+                // Never more than 10 seconds: it's only a sort order.
+                postseasonHttp.newCall(Request.Builder().url("${SetupCodes.SERVER}/d/$token/postseason").build()).execute().use { resp ->
+                    if (resp.isSuccessful) JSONObject(resp.body.string()) else null
+                }
+            }.getOrNull()
+        } ?: return null
         val games = json.optJSONArray("games") ?: return null
         return List(games.length()) { i ->
             val g = games.getJSONObject(i)
