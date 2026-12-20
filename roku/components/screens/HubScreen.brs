@@ -248,6 +248,7 @@ sub onData(event as object)
         end if
     else
         if type(data.games) = "roArray" and data.games.Count() > 0 then rows.Push({ title: "Live sports", kind: "game", cards: data.games })
+        if type(data.soon) = "roArray" and data.soon.Count() > 0 then rows.Push({ title: "Upcoming   " + chr(183) + "   next 15 min", kind: "upcoming", cards: data.soon })
         if type(data.upcoming) = "roArray" and data.upcoming.Count() > 0 then rows.Push({ title: "Coming up", kind: "upcoming", cards: data.upcoming })
         if type(data.favs) = "roArray" and data.favs.Count() > 0 then
             title = data.favTitle

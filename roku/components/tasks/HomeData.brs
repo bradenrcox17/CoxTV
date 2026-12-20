@@ -567,6 +567,189 @@ function buildGameCards() as object
     return cards
 end function
 
+' ---------------------------------------------------------------- upcoming
+
+' Home's "Upcoming": games starting in the next 15 minutes. Your teams' games first (any sport),
+' then NFL/NBA/MLB/NHL and college football games with a Power 4 team. Same rules as the
+' Android apps (Upcoming.kt). Reused until the next minute unless the same things as
+' gameCards() change.
+function soonCards() as object
+    now = nowSecs()
+    stamp = regRead("favorites") + "|" + regRead("teams") + "|" + regRead("hidden") + "|" + regRead("zip") + "|" + m.pl.names.Count().ToStr() + "|" + m.bus.epgVersion.ToStr()
+    minute = Int(now / 60)
+    if m.soonCache <> invalid and m.soonStamp = stamp and m.soonMinute = minute then return m.soonCache
+    cards = buildSoonCards(now)
+    m.soonCache = cards
+    m.soonStamp = stamp
+    m.soonMinute = minute
+    return cards
+end function
+
+function buildSoonCards(now as integer) as object
+    pl = m.pl
+    untilT = now + 15 * 60
+    hidden = hiddenSet()
+    teams = favoriteTeams()
+    initSportsRules()
+    localSet = {}
+    for each st in localStations()
+        localSet[st.i.ToStr()] = true
+    end for
+    ' Candidates in order of which copy to list: a league's own channel (0), your local
+    ' station (1), any other channel (2).
+    ranks = [[], [], []]
+    taken = {}
+    for each tvgId in m.epg
+        members = pl.tvgIndex[tvgId]
+        if members <> invalid then
+            for each p in m.epg[tvgId]
+                if p[0] >= untilT then exit for
+                if p[0] >= now then
+                    s = pl.shown[members[0]]
+                    group = pl.groupNames[pl.grp[s]]
+                    if not hidden.DoesExist(s.ToStr()) and isUsChannel(pl.names[s], group) then
+                        title = p[2]
+                        chText = pl.names[s] + " " + group
+                        if isGame(title, chText) and not isMultiGame(title) then
+                            league = leagueOf(title, chText)
+                            mine = isMyTeamGame(title, league, teams)
+                            if isUpcomingOfInterest(title, league, mine) then
+                                rank = 2
+                                if isProLeague(league) and isLocalGroup(group) then
+                                    rank = -1 ' NFL/NBA/MLB/NHL: never a local station's copy
+                                else if isProLeague(league) and isDedicatedChannel(pl.names[s], group) then
+                                    rank = 0
+                                else if localSet.DoesExist(s.ToStr()) then
+                                    rank = 1
+                                end if
+                                if rank >= 0 then
+                                    ranks[rank].Push({ i: s, title: title, league: league, start: p[0], mine: mine })
+                                    taken[s.ToStr()] = true
+                                end if
+                            end if
+                        end if
+                    end if
+                end if
+            end for
+        end if
+    end for
+    ' Your local station showing one of these games: "Georgia at Alabama" on CBS isn't a game by
+    ' its title alone (CBS isn't a sports channel), so match it to the games found above.
+    for each st in localStations()
+        if not taken.DoesExist(st.i.ToStr()) and pl.tvg[st.i] <> "" then
+            lst = m.epg[pl.tvg[st.i]]
+            if lst <> invalid then
+                for each p in lst
+                    if p[0] >= untilT then exit for
+                    if p[0] >= now then
+                        match = invalid
+                        for r = 0 to 2
+                            for each c in ranks[r]
+                                if match = invalid and sameGameTitle(c.title, p[2]) then match = c
+                            end for
+                        end for
+                        if match <> invalid and not isProLeague(match.league) then
+                            ranks[1].Push({ i: st.i, title: p[2], league: match.league, start: p[0], mine: match.mine })
+                        end if
+                    end if
+                end for
+            end if
+        end if
+    end for
+    live = sportsList()
+    out = []
+    for r = 0 to 2
+        for each c in ranks[r]
+            isLive = false
+            for each g in live
+                if not isLive and (sameGameTitle(g.title, c.title) or gameKey(g.title) = gameKey(c.title)) then isLive = true
+            end for
+            if not isLive then
+                dup = -1
+                for j = 0 to out.Count() - 1
+                    if dup < 0 and (out[j].i = c.i or sameGameTitle(out[j].title, c.title) or gameKey(out[j].title) = gameKey(c.title)) then dup = j
+                end for
+                if dup < 0 then
+                    out.Push(c)
+                else if c.mine then
+                    out[dup].mine = true
+                end if
+            end if
+        end for
+    end for
+    ' Your teams first, then by start time, league and title.
+    for each c in out
+        mineKey = "1"
+        if c.mine then mineKey = "0"
+        c.sort = mineKey + Right("0000000000" + c.start.ToStr(), 10) + newGame(c.i, c.title, c.league, 0).sort
+    end for
+    out.SortBy("sort")
+    cards = []
+    for each c in out
+        if cards.Count() < 20 then
+            mins = Int((c.start - now + 59) / 60)
+            when = "Starting now"
+            if mins > 1 then when = "In " + mins.ToStr() + " min"
+            status = when + " " + chr(183) + " " + fmtClock(c.start) + " " + chr(183) + " " + pl.names[c.i]
+            cards.Push({ kind: "upcoming", title: c.title, status: status, teams: gameTeams(c.title, c.league), mine: c.mine,
+                         chLogo: pl.logos[c.i], chName: pl.names[c.i], row: railRow(c.i, c.title, 0, 0) })
+        end if
+    end for
+    return cards
+end function
+
+' Whether a game belongs in "Upcoming": your teams, the big pro leagues, Power 4 college football.
+function isUpcomingOfInterest(title as string, league as string, mine as boolean) as boolean
+    if mine or isProLeague(league) then return true
+    return league = "College Football" and isPower4Game(title)
+end function
+
+function isPower4Game(title as string) as boolean
+    for each side in teamSides(title)
+        if isPower4School(side) then return true
+    end for
+    return false
+end function
+
+' The Power 4 conferences' football schools (SEC, Big Ten, Big 12, ACC; 2026 membership) and
+' Notre Dame. A title that adds a word like "State" or "North" means another school.
+function isPower4School(side as string) as boolean
+    if m.p4Names = invalid then
+        m.p4Names = []
+        for each n in ["Alabama", "Arkansas", "Auburn", "Florida", "Georgia", "Kentucky", "LSU", "Louisiana State", "Mississippi State", "Missouri", "Oklahoma", "Ole Miss", "Mississippi", "South Carolina", "Tennessee", "Texas", "Texas A&M", "Vanderbilt", "Illinois", "Indiana", "Iowa", "Maryland", "Michigan", "Michigan State", "Minnesota", "Nebraska", "Northwestern", "Ohio State", "Oregon", "Penn State", "Purdue", "Rutgers", "UCLA", "USC", "Southern California", "Washington", "Wisconsin", "Arizona", "Arizona State", "Baylor", "BYU", "Brigham Young", "Cincinnati", "Colorado", "Houston", "Iowa State", "Kansas", "Kansas State", "Oklahoma State", "TCU", "Texas Christian", "Texas Tech", "UCF", "Central Florida", "Utah", "West Virginia", "Boston College", "California", "Cal", "Clemson", "Duke", "Florida State", "Georgia Tech", "Louisville", "Miami", "NC State", "North Carolina State", "North Carolina", "Pittsburgh", "Pitt", "SMU", "Southern Methodist", "Stanford", "Syracuse", "Virginia", "Virginia Tech", "Wake Forest", "Notre Dame"]
+            m.p4Names.Push(p4Words(n))
+        end for
+        m.p4Other = {}
+        for each w in ["state", "tech", "a&m", "am", "international", "southern", "northern", "eastern", "western", "central", "christian", "poly", "atlantic", "north", "south", "east", "west", "coastal", "george", "pine", "city", "methodist", "redhawks", "valley", "upstate"]
+            m.p4Other[w] = true
+        end for
+    end if
+    s = p4Words(side)
+    if s.Count() = 0 then return false
+    for each t in m.p4Names
+        ok = true
+        for each w in t
+            if not s.DoesExist(w) then ok = false
+        end for
+        if ok then
+            for each w in s
+                if not t.DoesExist(w) and m.p4Other.DoesExist(w) then ok = false
+            end for
+            if ok then return true
+        end if
+    end for
+    return false
+end function
+
+' A school name's words, with "St." read as State.
+function p4Words(s as string) as object
+    out = {}
+    for each w in teamWords(s)
+        if w = "st" then out["state"] = true else out[w] = true
+    end for
+    return out
+end function
+
 function homeData() as object
     pl = m.pl
     now = nowSecs()
@@ -620,7 +803,7 @@ function homeData() as object
     for each k in categoryOrder()
         if isBuiltInCategory(k) or counts.DoesExist(k) then cats.Push({ kind: "category", key: k, title: categoryLabel(k) })
     end for
-    return { games: games, favs: favs, favTitle: favTitle, upcoming: upcoming, myNext: myNext, cats: cats }
+    return { games: games, soon: soonCards(), favs: favs, favTitle: favTitle, upcoming: upcoming, myNext: myNext, cats: cats }
 end function
 
 ' Sports: live games by league (your teams' games first), and your teams.

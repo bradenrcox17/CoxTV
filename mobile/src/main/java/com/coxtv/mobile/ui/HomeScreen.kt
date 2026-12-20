@@ -47,12 +47,15 @@ import com.coxtv.data.Categories
 import com.coxtv.data.SportsGame
 import com.coxtv.data.Teams
 import com.coxtv.data.TvRepository
+import com.coxtv.data.Upcoming
+import com.coxtv.data.UpcomingGame
 import com.coxtv.data.db.Channel
 import com.coxtv.data.db.ProgramEntity
 import com.coxtv.mobile.ui.theme.CoxColors
 
 /**
- * Home: live games (your teams first), what's on your favorite channels and
+ * Home: live games (your teams first), games starting in the next 15 minutes ("Upcoming", your
+ * teams first), what's on your favorite channels and
  * your categories. With no games on, the bar shows what's coming up and your teams' next games.
  */
 @Composable
@@ -66,6 +69,7 @@ fun HomeScreen(
     val repo = container.repository
     val now by rememberNow()
     val allGames by repo.sports.collectAsStateWithLifecycle(emptyList())
+    val soon by repo.upcomingGames.collectAsStateWithLifecycle(emptyList())
     val cfb by repo.cfbGuide.collectAsStateWithLifecycle(null)
     val channels by repo.channels.collectAsStateWithLifecycle(null)
     val recent by repo.recentChannels.collectAsStateWithLifecycle(emptyList())
@@ -115,6 +119,19 @@ fun HomeScreen(
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(games, key = { "g:" + it.channel.id }) { g ->
                             GameCard(container, g, scores.forGame(g), Modifier.width(264.dp)) { onPlay(g.channel.id, Categories.SPORTS) }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (soon.isNotEmpty()) {
+            item(key = "soon") {
+                Column {
+                    SectionTitle("Upcoming", "Starting in the next 15 minutes" + if (soon.any { it.mine }) " · your teams first" else "")
+                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(soon, key = { "s:" + it.channel.id + ":" + it.startMs }) { g ->
+                            SoonCard(container, g, now, Modifier.width(264.dp)) { onPlay(g.channel.id, Categories.ALL) }
                         }
                     }
                 }
@@ -245,6 +262,41 @@ fun GameCard(container: AppContainer, game: SportsGame, score: LiveScore?, modif
         }
         Text(game.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (game.mine) Text("★ Your team", color = CoxColors.Accent, style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+/** A game starting in the next 15 minutes: start time, team logos, matchup and channel. */
+@Composable
+private fun SoonCard(container: AppContainer, game: UpcomingGame, now: Long, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val sides = remember(game.title) { Teams.sides(game.title) }
+    val fmt = rememberTimeFormatter()
+    Column(
+        modifier.clip(RoundedCornerShape(16.dp)).background(CoxColors.Panel).clickable(onClick = onClick).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "${Upcoming.startsIn(game.startMs, now)} · ${fmt.time(game.startMs)}",
+                color = CoxColors.Accent, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1,
+            )
+            Spacer(Modifier.weight(1f))
+            ChannelLogo(game.channel, 52.dp, 28.dp)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            if (sides.size == 2) {
+                TeamSlot(container, game.league, sides[0], 60.dp)
+                Text("vs", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = CoxColors.TextDim)
+                TeamSlot(container, game.league, sides[1], 60.dp)
+            } else {
+                ChannelLogo(game.channel, 120.dp, 60.dp)
+            }
+        }
+        Text(game.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            (if (game.mine) "★ Your team · " else "") + "${game.league} · ${game.channel.name}",
+            color = if (game.mine) CoxColors.Accent else CoxColors.TextDim,
+            style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

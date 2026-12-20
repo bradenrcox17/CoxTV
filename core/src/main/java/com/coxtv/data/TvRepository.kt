@@ -204,6 +204,20 @@ class TvRepository(
         }.flowOn(Dispatchers.Default)
     }
 
+    /**
+     * Games starting in the next 15 minutes for Home's "Upcoming" row: your teams first, then
+     * NFL/NBA/MLB/NHL and Power 4 college football (see [Upcoming]); refreshed every minute.
+     */
+    val upcomingGames: Flow<List<UpcomingGame>> by lazy {
+        val starting = minuteTicker().flatMapLatest { now -> db.programs().observeStarting(now, now + Upcoming.WINDOW_MS) }
+        combine(grouping, starting, sports, settings.teams, localStations) { g, programs, live, teamsJson, locals ->
+            if (programs.isEmpty()) return@combine emptyList()
+            val byEpg = g.channels.filter { it.epgId != null }.groupBy { it.epgId!! }
+            val candidates = programs.flatMap { p -> byEpg[p.epgId].orEmpty().map { Upcoming.Candidate(it, p.title, p.startMs) } }
+            Upcoming.pick(candidates, System.currentTimeMillis(), Teams.parse(teamsJson), live, locals.mapTo(HashSet()) { it.channel.id })
+        }.flowOn(Dispatchers.Default)
+    }
+
     private val serverSports: Flow<DeviceLink.ServerSports?> = flow {
         while (true) {
             emit(runCatching { link.sports() }.getOrNull())

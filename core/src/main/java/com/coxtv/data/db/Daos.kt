@@ -90,6 +90,10 @@ interface ProgramDao {
     @Query("SELECT * FROM programs WHERE +endMs > :from AND startMs < :to ORDER BY startMs")
     fun observeInRange(from: Long, to: Long): Flow<List<ProgramEntity>>
 
+    /** Programmes that start in [from, to) (Home's "Upcoming" row); uses the startMs index. */
+    @Query("SELECT * FROM programs WHERE startMs >= :from AND startMs < :to ORDER BY startMs")
+    fun observeStarting(from: Long, to: Long): Flow<List<ProgramEntity>>
+
     @Query("SELECT * FROM programs WHERE epgId = :epgId AND endMs > :from ORDER BY startMs LIMIT :limit")
     suspend fun upcoming(epgId: String, from: Long, limit: Int): List<ProgramEntity>
 

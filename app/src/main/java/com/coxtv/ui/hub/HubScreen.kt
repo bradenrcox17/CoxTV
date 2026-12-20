@@ -54,6 +54,8 @@ import com.coxtv.data.SportsGame
 import com.coxtv.data.Sports
 import com.coxtv.data.Teams
 import com.coxtv.data.TvRepository
+import com.coxtv.data.Upcoming
+import com.coxtv.data.UpcomingGame
 import com.coxtv.data.db.Channel
 import com.coxtv.data.db.ProgramEntity
 import com.coxtv.data.forGame
@@ -67,6 +69,7 @@ import com.coxtv.ui.components.ProgressLine
 import com.coxtv.ui.components.TeamSlot
 import com.coxtv.ui.components.collectAsStateCompat
 import com.coxtv.ui.components.rememberNow
+import com.coxtv.ui.components.rememberTimeFormatter
 import com.coxtv.ui.components.touchClick
 import com.coxtv.ui.theme.CoxColors
 
@@ -96,7 +99,8 @@ private fun leagueForSport(sport: String): String = when (sport) {
 
 /**
  * Home and Sports: rows of cards under a top bar (Home, Guide, Sports, Channels, Search, Settings).
- * Home: live games (your teams first, on your local stations), what's on your favorites, "Coming up"
+ * Home: live games (your teams first, on your local stations), games starting in the next 15
+ * minutes ("Upcoming", your teams first), what's on your favorites, "Coming up"
  * and your teams' next games when nothing is live, and categories. Sports: shortcuts, live games by
  * league and your teams.
  */
@@ -105,6 +109,7 @@ fun HubScreen(container: AppContainer, sports: Boolean, actions: HubActions) {
     val repo = container.repository
     val now by rememberNow(30_000)
     val allGames by repo.sports.collectAsStateCompat(emptyList())
+    val soon by repo.upcomingGames.collectAsStateCompat(emptyList())
     val cfb by repo.cfbGuide.collectAsStateCompat(null)
     val channels by repo.channels.collectAsStateCompat(null)
     val recent by repo.recentChannels.collectAsStateCompat(emptyList())
@@ -160,6 +165,7 @@ fun HubScreen(container: AppContainer, sports: Boolean, actions: HubActions) {
         val firstRow = when {
             sports -> "links"
             games.isNotEmpty() -> "live"
+            soon.isNotEmpty() -> "soon"
             upcoming.isNotEmpty() -> "upcoming"
             shelf.isNotEmpty() -> "favs"
             else -> "cats"
@@ -215,7 +221,18 @@ fun HubScreen(container: AppContainer, sports: Boolean, actions: HubActions) {
                             }
                         }
                     }
-                } else if (upcoming.isNotEmpty()) {
+                }
+                if (soon.isNotEmpty()) {
+                    item(key = "soon") {
+                        val m = focusFirst("soon")
+                        CardRow("Upcoming   ·   next 15 min") {
+                            items(soon, key = { "s:" + it.channel.id + ":" + it.startMs }) { g ->
+                                SoonCard(container, g, now, if (g == soon.first()) m else Modifier) { actions.onPlay(g.channel.id, Categories.ALL) }
+                            }
+                        }
+                    }
+                }
+                if (games.isEmpty() && upcoming.isNotEmpty()) {
                     item(key = "upcoming") {
                         val m = focusFirst("upcoming")
                         CardRow("Coming up") {
@@ -367,6 +384,40 @@ private fun UpcomingCard(container: AppContainer, row: TvRepository.CfbRow, modi
                 }
             }
             Text(row.game.matchup, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** A game starting in the next 15 minutes: start time, logos, matchup, channel. */
+@Composable
+private fun SoonCard(container: AppContainer, game: UpcomingGame, now: Long, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val sides = remember(game.title) { Teams.sides(game.title) }
+    val fmt = rememberTimeFormatter()
+    Card(300.dp, 172.dp, modifier, onClick) {
+        Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "${Upcoming.startsIn(game.startMs, now)} · ${fmt.time(game.startMs)}",
+                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CoxColors.Accent, maxLines = 1,
+                )
+                Spacer(Modifier.weight(1f))
+                ChannelLogo(game.channel, Modifier.size(width = 60.dp, height = 32.dp))
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                if (sides.size == 2) {
+                    TeamSlot(container, game.league, sides[0], 52.dp)
+                    Text("vs", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = CoxColors.TextDim)
+                    TeamSlot(container, game.league, sides[1], 52.dp)
+                } else {
+                    ChannelLogo(game.channel, Modifier.size(width = 110.dp, height = 52.dp))
+                }
+            }
+            Text(game.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                (if (game.mine) "★ Your team · " else "") + "${game.league} · ${game.channel.name}",
+                fontSize = 12.sp, color = if (game.mine) CoxColors.Accent else CoxColors.TextDim,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
