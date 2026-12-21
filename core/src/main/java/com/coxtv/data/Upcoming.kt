@@ -64,31 +64,34 @@ object Upcoming {
             val mine = Teams.isMine(c.title, league, favorites)
             val post = Postseason.label(c.title, c.description, league, c.startMs, postseasonList)
             if (!isOfInterest(c.title, league, mine, post != null)) continue
-            // Which copy of a game to list: a league's own channel, then your local station, then any.
+            // Which copy of a game to list: your local station (as Live sports does), then a
+            // league's own channel, then any. Other cities' locals never list a pro game.
             val rank = when {
-                league in Sports.PRO_LEAGUES && Sports.isLocal(ch.groupName) -> continue
-                league in Sports.PRO_LEAGUES && Sports.isDedicated(ch.name, ch.groupName) -> 0
-                ch.id in localIds -> 1
+                league in Sports.PRO_LEAGUES && Sports.isLocal(ch.groupName) && ch.id !in localIds -> continue
+                ch.id in localIds -> 0
+                league in Sports.PRO_LEAGUES && Sports.isDedicated(ch.name, ch.groupName) -> 1
                 else -> 2
             }
             found += rank to UpcomingGame(ch, c.title, league, c.startMs, mine, post)
         }
-        // Your local station showing one of these games ("College Football: Georgia at Alabama" on
-        // CBS isn't a game by the title alone, as CBS isn't a sports channel): list it there.
+        // Your local station showing one of these games, college or pro ("College Football: Georgia
+        // at Alabama" on CBS isn't a game by the title alone, as CBS isn't a sports channel): list it
+        // there, as Live sports does (localizeGames).
         if (localIds.isNotEmpty()) {
             for (c in candidates) {
                 if (c.channel.id !in localIds || found.any { it.second.channel.id == c.channel.id }) continue
                 if (c.startMs < nowMs || c.startMs >= nowMs + WINDOW_MS) continue
                 val match = found.firstOrNull { sameGame(it.second.title, c.title) }?.second ?: continue
-                if (match.league in Sports.PRO_LEAGUES) continue // NFL/NBA/MLB/NHL: never a local station's copy
-                found += 1 to match.copy(channel = c.channel, title = c.title, startMs = c.startMs)
+                found += 0 to match.copy(channel = c.channel, title = c.title, startMs = c.startMs)
             }
         }
         val out = ArrayList<UpcomingGame>()
         // Stable sort: channel order within a rank.
         for ((_, g) in found.sortedBy { it.first }) {
             if (live.any { sameGame(it.title, g.title) || Sports.gameKey(it.title) == Sports.gameKey(g.title) }) continue
-            val i = out.indexOfFirst { it.channel.id == g.channel.id || sameGame(it.title, g.title) || Sports.gameKey(it.title) == Sports.gameKey(g.title) }
+            val i = out.indexOfFirst {
+                (it.channel.id == g.channel.id && it.startMs == g.startMs) || sameGame(it.title, g.title) || Sports.gameKey(it.title) == Sports.gameKey(g.title)
+            }
             if (i < 0) {
                 out += g
             } else {

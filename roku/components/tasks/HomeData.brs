@@ -628,8 +628,8 @@ function buildSoonCards(now as integer) as object
     for each st in localStations()
         localSet[st.i.ToStr()] = true
     end for
-    ' Candidates in order of which copy to list: a league's own channel (0), your local
-    ' station (1), any other channel (2).
+    ' Candidates in order of which copy to list: your local station (0, as Live sports does),
+    ' a league's own channel (1), any other channel (2). Other cities' locals never list a pro game.
     ranks = [[], [], []]
     taken = {}
     for each tvgId in m.epg
@@ -651,11 +651,11 @@ function buildSoonCards(now as integer) as object
                             post = postseasonLabel(title, desc, league, p[0])
                             if isUpcomingOfInterest(title, league, mine, post <> "") then
                                 rank = 2
-                                if isProLeague(league) and isLocalGroup(group) then
-                                    rank = -1 ' NFL/NBA/MLB/NHL: never a local station's copy
-                                else if isProLeague(league) and isDedicatedChannel(pl.names[s], group) then
+                                if localSet.DoesExist(s.ToStr()) then
                                     rank = 0
-                                else if localSet.DoesExist(s.ToStr()) then
+                                else if isProLeague(league) and isLocalGroup(group) then
+                                    rank = -1 ' NFL/NBA/MLB/NHL: never another city's local station
+                                else if isProLeague(league) and isDedicatedChannel(pl.names[s], group) then
                                     rank = 1
                                 end if
                                 if rank >= 0 then
@@ -669,8 +669,9 @@ function buildSoonCards(now as integer) as object
             end for
         end if
     end for
-    ' Your local station showing one of these games: "Georgia at Alabama" on CBS isn't a game by
-    ' its title alone (CBS isn't a sports channel), so match it to the games found above.
+    ' Your local station showing one of these games, college or pro: "Georgia at Alabama" on CBS
+    ' isn't a game by its title alone (CBS isn't a sports channel), so match it to the games found
+    ' above. Same as Live sports (shownGames).
     for each st in localStations()
         if not taken.DoesExist(st.i.ToStr()) and pl.tvg[st.i] <> "" then
             lst = m.epg[pl.tvg[st.i]]
@@ -684,8 +685,8 @@ function buildSoonCards(now as integer) as object
                                 if match = invalid and sameGameTitle(c.title, p[2]) then match = c
                             end for
                         end for
-                        if match <> invalid and not isProLeague(match.league) then
-                            ranks[1].Push({ i: st.i, title: p[2], league: match.league, start: p[0], mine: match.mine, post: match.post })
+                        if match <> invalid then
+                            ranks[0].Push({ i: st.i, title: p[2], league: match.league, start: p[0], mine: match.mine, post: match.post })
                         end if
                     end if
                 end for
@@ -703,7 +704,7 @@ function buildSoonCards(now as integer) as object
             if not isLive then
                 dup = -1
                 for j = 0 to out.Count() - 1
-                    if dup < 0 and (out[j].i = c.i or sameGameTitle(out[j].title, c.title) or gameKey(out[j].title) = gameKey(c.title)) then dup = j
+                    if dup < 0 and ((out[j].i = c.i and out[j].start = c.start) or sameGameTitle(out[j].title, c.title) or gameKey(out[j].title) = gameKey(c.title)) then dup = j
                 end for
                 if dup < 0 then
                     out.Push(c)

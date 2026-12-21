@@ -71,16 +71,30 @@ class UpcomingTest {
         assertEquals(listOf(true, true, false), out.map { it.mine })
     }
 
+    private val foxLocal = ch("fox", "USA: FOX 35 Orlando", "USA | LOCAL - FOX")
+    private val otherCityFox = ch("fox2", "USA: FOX 5 Atlanta", "USA | LOCAL - FOX")
+
     @Test fun oneEntryPerGameOnTheBestChannel() {
+        // Without your local stations: a league's own channel for pro games.
+        val noLocals = pick(
+            c(espn, "NFL Football: Cowboys at Eagles", 5),
+            c(nflTeam, "NFL: Cowboys at Eagles", 5),
+            c(otherCityFox, "NFL Football: Dallas Cowboys vs. Philadelphia Eagles", 5),
+        )
+        assertEquals(listOf("nfl1"), noLocals.map { it.channel.id })
+    }
+
+    @Test fun yourLocalStationsComeFirstForCollegeAndPro() {
         val out = pick(
-            c(cbsLocal, "NFL Football: Dallas Cowboys at Philadelphia Eagles", 5),
+            c(foxLocal, "NFL Football: Dallas Cowboys at Philadelphia Eagles", 5),
+            c(otherCityFox, "NFL Football: Dallas Cowboys at Philadelphia Eagles", 5),
             c(espn, "NFL Football: Cowboys at Eagles", 5),
             c(nflTeam, "NFL: Cowboys at Eagles", 5),
             c(fs1, "College Football: Georgia at Alabama", 10),
             c(cbsLocal, "College Football: Georgia at Alabama", 10),
-            locals = setOf("cbs"),
+            locals = setOf("cbs", "fox"),
         )
-        assertEquals(listOf("nfl1", "cbs"), out.map { it.channel.id })
+        assertEquals(listOf("fox", "cbs"), out.map { it.channel.id })
     }
 
     @Test fun gamesAlreadyLiveAreLeftOut() {
